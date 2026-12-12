@@ -64,6 +64,20 @@ internal class CaptureReview(
                 NotificationManager.IMPORTANCE_NONE
     }
 
+    /** A single, fully specified typed request can be approved in the composer itself. */
+    fun directReminder(plan: LocalIntake?): Pair<String, Instant>? {
+        val alarm = plan?.reminder ?: return null
+        if (plan.notes.isNotEmpty() || plan.question != null || plan.tired || alarm.title.isBlank())
+            return null
+        val time = alarm.time ?: return null
+        val local = alarm.date?.atTime(time) ?: return null
+        val offset =
+            ZoneId.systemDefault().rules.getValidOffsets(local).singleOrNull() ?: return null
+        val at = local.toInstant(offset)
+        if (!at.isAfter(Instant.now()) || !notificationsEnabled()) return null
+        return alarm.title to at
+    }
+
     fun content(
         raw: String,
         plan: LocalIntake,
@@ -74,6 +88,7 @@ internal class CaptureReview(
         refresh: () -> Unit,
         remember: () -> Unit,
         bottom: (View) -> Unit,
+        answered: (String) -> Unit,
         commit: (String, List<String>, Pair<String, Instant>?) -> Unit,
     ): View =
         with(a) {
@@ -96,6 +111,9 @@ internal class CaptureReview(
             left.addView(transcript)
             val reply = LocalReply(a, focus, memory)
             reply.write(plan, left, right)
+            if (!proposing && plan.question != null && reply.summary.isNotBlank()) {
+                answered(reply.summary)
+            }
             if (proposing) {
                 val choices = if (right.isEmpty()) right else left
                 rule(choices, 13, 8)

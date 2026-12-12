@@ -1,6 +1,7 @@
 package app.tiho.health
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import java.io.File
 import org.json.JSONObject
 
@@ -44,6 +45,23 @@ internal class Conversation(private val a: MainActivity, private val prefs: Shar
             .remove(key(false, "sourceMessage"))
             .putString(key(false, "thread"), text)
             .apply()
+    }
+
+    /** Explicit local messages share the visible conversation, never the default upload scope. */
+    fun addLocalTurn(message: String, reply: String): Boolean {
+        if (!prefs.getBoolean("keepChats", true)) return false
+        val conversation =
+            listOf(read(false, "thread"), "Вы · $message", "Тихо · $reply")
+                .filter { it.isNotBlank() }
+                .joinToString("\n")
+                .takeLast(6000)
+        prefs.edit {
+            putString("chat.thread", conversation)
+            putBoolean("chat.withHistory", false)
+            remove("chat.sourceMessage")
+            remove("chat.answer")
+        }
+        return true
     }
 
     fun rememberTurn(

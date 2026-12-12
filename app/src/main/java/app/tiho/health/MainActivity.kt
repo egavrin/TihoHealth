@@ -686,14 +686,14 @@ class MainActivity : ComponentActivity() {
         body.addView(
             action("Динамика и закономерности", R.drawable.ic_pulse) { Insights.show(this) }
         )
-        if (showAdd) body.addView(action("Добавить запись", R.drawable.ic_plus) { chooseEntry() })
+        if (showAdd) body.addView(action("Добавить вручную", R.drawable.ic_plus) { chooseEntry() })
     }
 
     private fun timeline() {
         val title = row()
         title.addView(heading("Лента", 35f), LinearLayout.LayoutParams(0, -2, 1f))
         title.addView(
-            iconAction("Добавить запись", R.drawable.ic_plus) { chooseEntry() }
+            iconAction("Добавить вручную", R.drawable.ic_plus) { chooseEntry() }
                 .apply { background = surface(Paper.faint, 24) }
         )
         body.addView(title)
@@ -716,7 +716,7 @@ class MainActivity : ComponentActivity() {
                     muted,
                 )
             )
-            empty.addView(action("Добавить запись", R.drawable.ic_plus) { chooseEntry() })
+            empty.addView(action("Добавить вручную", R.drawable.ic_plus) { chooseEntry() })
             body.addView(
                 ScrollView(this).apply { addView(empty) },
                 LinearLayout.LayoutParams(-1, 0, 1f),
@@ -753,7 +753,7 @@ class MainActivity : ComponentActivity() {
                 "result",
             )
         AlertDialog.Builder(this)
-            .setTitle("Что сохранить?")
+            .setTitle("Что отметить вручную?")
             .setItems(kinds.map { kindLabel(it) }.toTypedArray()) { _, i -> editor(kinds[i]) }
             .setNegativeButton("Отмена", null)
             .show()
@@ -1490,6 +1490,7 @@ class MainActivity : ComponentActivity() {
         data.addView(
             action(if (connected) "Управление ключом" else "Настроить OpenAI") { aiSettings() }
         )
+        if (connected) assistant.voiceSettings(data)
         if (labs.hasAutomatic())
             data.addView(action("Автораспознавание документов") { labs.automaticSettings() })
         rule(data)
@@ -1599,6 +1600,7 @@ class MainActivity : ComponentActivity() {
                 getSharedPreferences("assistant", 0)
                     .edit()
                     .remove("fastFood")
+                    .remove("transcribeOnStop")
                     .remove("documentOrigins")
                     .remove("includeMemories")
                     .apply()
@@ -1643,6 +1645,7 @@ class MainActivity : ComponentActivity() {
                             getSharedPreferences("assistant", 0)
                                 .edit()
                                 .remove("fastFood")
+                                .remove("transcribeOnStop")
                                 .remove("documentOrigins")
                                 .remove("includeMemories")
                                 .apply()

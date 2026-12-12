@@ -76,14 +76,21 @@ internal data class LocalIntake(
             )
         private val breakApart =
             Regex(
-                """(?iu)[!?;\n]+|\.+(?=\s|$)|,\s*(?=(?:а )?(?:на (?:обед|завтрак|ужин)|обед|завтрак|ужин|не (?:успел|было времени|поел)|пропустил|приш[ёе]л|получил|напомни|плохо спал|сегодня |когда |гулял))|\s+и\s+(?=(?:приш[ёе]л|получил|напомни|пропустил))"""
+                """(?iu)[!?;\n]+|\.+(?=\s|$)|,\s*(?=(?:а )?(?:skipped |(?:and )?remind me |на (?:обед|завтрак|ужин)|обед|завтрак|ужин|не (?:успел|было времени|поел)|пропустил|приш[ёе]л|получил|напомни|плохо спал|сегодня |когда |гулял))|\s+(?:и|and)\s+(?=(?:remind me|приш[ёе]л|получил|напомни|пропустил))"""
             )
         private val request =
-            Regex("""(?iu)^(?:и\s+)?(?:пожалуйста[, ]+)?напомни(?:те)?(?: мне)?[,\s]+(.+)$""")
+            Regex(
+                """(?iu)^(?:(?:и\s+)?(?:пожалуйста[, ]+)?напомни(?:те)?(?: мне)?|(?:and )?remind me)[,\s]+(.+)$"""
+            )
         private val explicitClock =
-            Regex("""(?iu)(?:^|\s)в\s+(\d{1,2})(?:[:.](\d{2}))?(?=\s|$|,)""")
-        private val relative = Regex("""(?iu)(?:^|\s)(завтра|сегодня|послезавтра)(?=[,\s]|$)""")
+            Regex("""(?iu)(?:^|\s)(?:в|at)\s+(\d{1,2})(?:[:.](\d{2}))?(?=\s|$|,)""")
+        private val relative =
+            Regex("""(?iu)(?:^|\s)(завтра|сегодня|послезавтра|tomorrow|today)(?=[,\s]|$)""")
 
+        private val dayPart =
+            Regex(
+                """(?iu)(?:в|at)\s+\d{1,2}(?:[.:]\d{2})?\s*(?:вечера|дня|ночи|утра|[ap]\.?m\.?)\b"""
+            )
         private val canceled =
             Regex(
                 """\b(?:не (?:нужно |надо |стоит )?(?:напоминать|напоминай|напомни|ставить напоминание)|отмени(?:ть)? напоминание|без напоминания)\b"""
@@ -98,8 +105,10 @@ internal data class LocalIntake(
             val relativeDate = relative.find(line)?.groupValues?.get(1)?.lowercase()
             val date =
                 when (relativeDate) {
-                    "сегодня" -> day
-                    "завтра" -> day.plusDays(1)
+                    "сегодня",
+                    "today" -> day
+                    "завтра",
+                    "tomorrow" -> day.plusDays(1)
                     "послезавтра" -> day.plusDays(2)
                     else -> null
                 }
@@ -123,7 +132,11 @@ internal data class LocalIntake(
                     .trim()
                     .trim(',')
                     .trim()
-            return Reminder(title.replaceFirstChar { it.uppercase() }, date, time)
+            return Reminder(
+                title.removePrefix("to ").replaceFirstChar { it.uppercase() },
+                date,
+                time,
+            )
         }
 
         fun read(
@@ -184,6 +197,10 @@ internal data class LocalIntake(
                         )
                             return clarify(
                                 "Вижу несколько дат или часов. Оставьте одно время для напоминания."
+                            )
+                        if (dayPart.containsMatchIn(piece))
+                            return clarify(
+                                "Уточните время в 24-часовом формате. Например, «завтра в 19:00»."
                             )
                         if (explicitClock.containsMatchIn(piece) && next.time == null)
                             return clarify(

@@ -105,6 +105,7 @@ internal class DialoguePage(private val a: MainActivity, onClose: () -> Unit) :
         title: String,
         stop: () -> Unit,
         titleBar: String = "Диалог",
+        onStopHint: String = "Только на телефоне",
         cancel: () -> Unit,
     ) =
         with(a) {
@@ -139,7 +140,7 @@ internal class DialoguePage(private val a: MainActivity, onClose: () -> Unit) :
                 LinearLayout.LayoutParams(-1, dp(106)).apply { topMargin = dp(12) },
             )
             primary.addView(
-                text("Только на телефоне", 16f, Paper.muted).apply {
+                text(onStopHint, 16f, Paper.muted).apply {
                     gravity = Gravity.CENTER
                     setPadding(0, dp(18), 0, dp(18))
                 }

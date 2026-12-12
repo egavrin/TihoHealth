@@ -135,6 +135,15 @@ internal class LocalReply(
     private val focus: Focus,
     private val memory: PersonalMemory,
 ) {
+    private val lines = mutableListOf<String>()
+    val summary
+        get() = lines.joinToString("\n")
+
+    private fun replyLine(value: String, size: Float, color: Int = Paper.ink): TextView {
+        lines.add(value)
+        return a.text(value, size, color)
+    }
+
     var followUp: LinearLayout? = null
         private set
 
@@ -148,7 +157,7 @@ internal class LocalReply(
             val metric = if (lastOnly) Metric.SLEEP else focus.selected.metric
             val series = if (lastOnly) d.week[Metric.SLEEP] else focus.series(d.week)
             fun say(s: String) {
-                answer.addView(text(s, 18f))
+                answer.addView(replyLine(s, 18f))
             }
             if (
                 !focus.scope ||
@@ -269,7 +278,7 @@ internal class LocalReply(
             val waiting = d.waiting.firstOrNull()
             if (!focus.scope) {
                 answer.addView(
-                    text("Ответы по записям выключены. Можем просто обсудить планы.", 18f)
+                    replyLine("Ответы по записям выключены. Можем просто обсудить планы.", 18f)
                 )
                 return@with
             }
@@ -288,7 +297,7 @@ internal class LocalReply(
                             else ->
                                 "Ближайшая встреча · ${recordedDate(lead)}. Можно заранее собрать вопросы."
                         }
-                    answer.addView(text(message, 18f))
+                    answer.addView(replyLine(message, 18f))
                     if (!task && !past)
                         answer.addView(
                             button("Собрать вопросы", true) {
@@ -306,7 +315,7 @@ internal class LocalReply(
                     )
                 }
                 goal.metric != null -> {
-                    answer.addView(text("Вы выбрали «${goal.label}».", 15f, Paper.muted))
+                    answer.addView(replyLine("Вы выбрали «${goal.label}».", 15f, Paper.muted))
                     showWeek(d, answer, context, false)
                 }
                 goal == Priority.FOOD -> {
@@ -314,7 +323,7 @@ internal class LocalReply(
                     if (idea != null) {
                         val meal = idea.food
                         answer.addView(
-                            text(
+                            replyLine(
                                 "Можно повторить знакомое блюдо «${meal.optString("title")}», если оно всё ещё подходит.",
                                 18f,
                             )
@@ -346,7 +355,7 @@ internal class LocalReply(
                                 else ->
                                     "Можно выбрать блюдо из дневника или добавить в память, как вы любите готовить."
                             }
-                        answer.addView(text(copy, 17f))
+                        answer.addView(replyLine(copy, 17f))
                         if (focus.suggest && focus.paused)
                             answer.addView(
                                 button("Отключить предложения блюд") {
@@ -360,7 +369,7 @@ internal class LocalReply(
                 }
                 waiting != null -> {
                     answer.addView(
-                        text(
+                        replyLine(
                             "Пока ждёте ответ. У этого дела нет срока, его можно оставить как есть.",
                             18f,
                         )
@@ -371,7 +380,7 @@ internal class LocalReply(
                 }
                 else ->
                     answer.addView(
-                        text(
+                        replyLine(
                             "Срочных дел по выбранным записям нет. Что хочется оставить на сегодня?",
                             18f,
                         )
@@ -388,16 +397,16 @@ internal class LocalReply(
             val day = DailyContext(rows)
             if (plan.tired)
                 answer.addView(
-                    text(
+                    replyLine(
                         "Похоже, день отнял много сил. Не обязательно разбираться со всем сразу.",
                         18f,
                     )
                 )
             when {
-                plan.clarification != null -> answer.addView(text(plan.clarification, 18f))
+                plan.clarification != null -> answer.addView(replyLine(plan.clarification, 18f))
                 plan.changedPlans -> {
                     answer.addView(
-                        text(
+                        replyLine(
                             if (focus.suggest)
                                 "В этом сеансе не буду предлагать знакомое блюдо. Что сейчас подходит лучше?"
                             else
@@ -415,7 +424,7 @@ internal class LocalReply(
                 }
                 plan.reflecting ->
                     answer.addView(
-                        text(
+                        replyLine(
                             if (plan.tired) "Что могло бы немного облегчить этот вечер?"
                             else
                                 "Что из этого сейчас хочется обсудить? Можно просто рассказать ещё. Решать что-то сразу не обязательно.",
@@ -424,7 +433,7 @@ internal class LocalReply(
                     )
                 plan.talkOnly ->
                     answer.addView(
-                        text(
+                        replyLine(
                             "Я слушаю. Что хочется рассказать? Ничего не добавлю в дневник или планы.",
                             18f,
                         )

@@ -231,7 +231,7 @@ internal class TodayOverview(private val a: MainActivity, private val records: L
                             Paper.muted,
                         )
                     )
-                    parent.addView(action("Добавить запись", R.drawable.ic_plus) { add() })
+                    parent.addView(action("Добавить вручную", R.drawable.ic_plus) { add() })
                 }
                 repeat != null -> {
                     val meal = repeat.food

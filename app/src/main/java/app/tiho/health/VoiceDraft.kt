@@ -11,6 +11,8 @@ import java.nio.ByteBuffer
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.sqrt
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** The old clip remains playable until the new AAC file has a valid final sample. */
 internal class VoiceDraft(private val a: MainActivity, scope: String = "dialog") {
@@ -125,14 +127,16 @@ internal class VoiceDraft(private val a: MainActivity, scope: String = "dialog")
     }
 
     // Both files originate in our mono recorder. Reject mismatched formats before replacing either.
-    fun transcribe(key: String, clip: File, skip: Int): String {
+    suspend fun transcribe(key: String, clip: File, skip: Int): String {
+        val task = currentCoroutineContext()
+        task.ensureActive()
         require(skip >= 0)
-        if (skip == 0) return Cloud.transcribe(key, clip)
+        if (skip == 0) return Cloud.transcribe(key, clip) { task.ensureActive() }
         val tail = File.createTempFile("voice-tail-", ".m4a", a.cacheDir)
         return try {
             remux(listOf(clip), tail, skip)
             check(duration(tail) > 0L)
-            Cloud.transcribe(key, tail)
+            Cloud.transcribe(key, tail) { task.ensureActive() }
         } finally {
             tail.delete()
         }
