@@ -206,7 +206,29 @@ class Emulator:
         self.screenshot("why-now", label)
         self.log("PASS the user can inspect an opt-in suggestion without granting notification access")
 
-    def languages(self):
+    def large_cover(self, resize, density):
+        previous = self.shell("settings", "get", "system", "font_scale")
+        try:
+            resize(320, 720)
+            self.shell("settings", "put", "system", "font_scale", "2.0")
+            time.sleep(1)
+            self.tap("Сегодня")
+            self.screenshot("russian-large", "Тихо")
+            _, top, _, bottom = map(int, re.findall(r"\d+", self.find("Тихо").get("bounds")))
+            height = round((bottom - top) * 160 / density)
+            self.log(f"Russian Today at 320 dp and 200% text. Name height {height} dp")
+            require(height <= 64, "Russian app name wrapped beside the four shortcuts")
+            for action in ("Диалог", "Документы", "Мои блюда", "Фото еды", "Записать голос", "Отправить"):
+                self.find(action)
+            self.log("PASS Russian name, shortcuts and composer visible at 200%")
+        finally:
+            if previous == "null":
+                self.shell("settings", "delete", "system", "font_scale")
+            else:
+                self.shell("settings", "put", "system", "font_scale", previous)
+            resize(380, 820)
+
+    def languages(self, resize, density):
         self.shell("input", "keyevent", "KEYCODE_BACK")
         for choice, language, history, origin, suffix in (
             ("Русский", "Язык · Русский", "Лента", "Диалог", "ru"),
@@ -219,6 +241,8 @@ class Emulator:
             self.tap(history)
             self.find("I need to book a routine visit")
             self.screenshot("language-" + suffix, origin)
+            if suffix == "ru":
+                self.large_cover(resize, density)
         self.log("PASS translated provenance, unchanged user words, no second welcome")
 
     def changed_plans(self):
@@ -338,7 +362,7 @@ class Emulator:
                 self.screenshot("folded-again", ("Original · page 2 of 2", "Оригинал · стр. 2 из 2"))
                 self.find("Bring the blue folder.", contains=True)
                 self.suggestion()
-                self.languages()
+                self.languages(resize, density)
                 self.changed_plans()
                 self.illustrated_cover()
         finally:
