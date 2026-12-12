@@ -5,9 +5,15 @@ import android.content.*
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
+import io.noties.markwon.AbstractMarkwonPlugin
+import io.noties.markwon.Markwon
+import io.noties.markwon.MarkwonConfiguration
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -61,15 +67,63 @@ class Updater(private val activity: MainActivity) {
                     ?: error("В релизе нет APK")
             AlertDialog.Builder(activity)
                 .setTitle("Релиз ${release.optString("tag_name")}")
-                .setMessage(
-                    "Установлено: ${BuildConfig.VERSION_NAME}\n\n${release.optString("body").take(12000)}\n\nПеред установкой проверяются пакет, подпись и увеличение версии."
-                )
+                .setView(releaseNotes(release.optString("body")))
                 .setNegativeButton("Закрыть", null)
                 .setPositiveButton("Скачать APK") { _, _ ->
                     download(apk.getString("browser_download_url"))
                 }
                 .show()
         }
+    }
+
+    private fun releaseNotes(body: String): ScrollView {
+        val inset = (24 * activity.resources.displayMetrics.density).toInt()
+        fun label(value: String) =
+            TextView(activity).apply {
+                text = value
+                textSize = 14f
+                setPadding(inset, inset / 2, inset, inset / 2)
+            }
+        val notes =
+            label("").apply {
+                textSize = 16f
+                setLineSpacing(0f, 1.12f)
+            }
+        val markdown =
+            Markwon.builder(activity)
+                .usePlugin(
+                    object : AbstractMarkwonPlugin() {
+                        override fun configureConfiguration(builder: MarkwonConfiguration.Builder) {
+                            builder.linkResolver { _, link ->
+                                // Links in release notes cannot launch arbitrary intent schemes.
+                                val repo = "https://github.com/egavrin/TihoHealth"
+                                if (
+                                    link == repo ||
+                                        link.startsWith("$repo/") ||
+                                        link.startsWith("$repo#")
+                                ) {
+                                    try {
+                                        activity.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(link))
+                                        )
+                                    } catch (_: ActivityNotFoundException) {
+                                        activity.toast("Нет приложения для открытия ссылки")
+                                    }
+                                } else activity.toast("Доступны только ссылки на проект Тихо")
+                            }
+                        }
+                    }
+                )
+                .build()
+        markdown.setMarkdown(notes, body.take(12000).trim().ifBlank { "Описание отсутствует." })
+        val content =
+            LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label("Установлено · ${BuildConfig.VERSION_NAME}"))
+                addView(notes)
+                addView(label("Перед установкой проверяются пакет, подпись и увеличение версии."))
+            }
+        return ScrollView(activity).apply { addView(content) }
     }
 
     private fun download(url: String) {

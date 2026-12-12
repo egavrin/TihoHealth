@@ -26,3 +26,11 @@ adb install -r Tiho.apk
    one signed APK, SHA-256 and concise changes and limitations. Verify a fresh
    download. The updater uses GitHub's latest stable release endpoint.
    Never push signing material, local paths, raw logs or private test data.
+
+From 0.3.1 the update dialog renders CommonMark using Markwon core 4.6.2
+(Apache 2.0). Use headings, lists, emphasis and inline code. Link to HTTPS
+pages in this GitHub repository. Avoid remote images, HTML and tables.
+Keep notes under 12,000 characters. For older installations use plain text
+where possible. Test the v0.2.0 and v0.3.0 bodies in narrow and expanded
+windows. Scroll to the end and verify links, checksums, installed version
+and the fixed close/download controls. The notes do not select the APK.
