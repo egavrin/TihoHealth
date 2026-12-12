@@ -123,8 +123,7 @@ internal class RecordTile(private val a: MainActivity) : LinearLayout(a) {
         note.visibility = if (note.text.isBlank()) GONE else VISIBLE
         val source =
             nutrition?.let { it.portionDescription() + " · " + it.sourceText }
-                ?: record
-                    .optString("source")
+                ?: a.sourceLabel(record)
                     .removeSuffix(" · срок не указан")
                     .removeSuffix(" · срок не указан.")
         val status = a.statusText(record)
@@ -232,6 +231,7 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
                             queryKeys[r.optString("kind")].orEmpty().contains(query, true) ||
                                 a.labelFor(r).contains(query,true) ||
                                 r.optString("originalText").contains(query,true) ||
+                                a.sourceLabel(r).contains(query,true) ||
                                 terms.any { key -> r.optString(key).contains(query, true) } ||
                                 (r.optString("kind") == "visit" &&
                                     (recordedDate(r).contains(query, true) ||

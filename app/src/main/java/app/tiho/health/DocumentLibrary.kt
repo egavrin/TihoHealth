@@ -67,7 +67,7 @@ internal class DocumentLibrary(
                 name,
                 listOf(DocumentQueue.phase(a,r.getString("id")).label(a),summary).filter { it.isNotBlank() }.joinToString(" · "),
                 index = listOf(name, mime, r.optString("date"), a.dateLabel(r.optString("date")),
-                    r.optString("source"), r.optString("originLabel"),summary).joinToString(" "),
+                    r.optString("source"), a.sourceLabel(r), r.optString("originLabel"),summary).joinToString(" "),
             )
         }
     private val values =

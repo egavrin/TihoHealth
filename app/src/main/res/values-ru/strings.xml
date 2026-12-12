@@ -1,4 +1,6 @@
 <resources>
+    <string name="note_provenance">Из моей записи</string>
+    <string name="calendar_provenance">Календарь</string>
     <string name="app_name">Тихо</string>
     <string name="pdf_page">Страница %1$d из %2$d</string>
     <string name="remind_around">Напомнить около %1$s</string>

@@ -129,6 +129,7 @@ internal class CareHistory(private val a: MainActivity) {
                                     summary(r),
                                     r.optString("note"),
                                     r.optString("source"),
+                                    a.sourceLabel(r),
                                     date(r),
                                 )
                                 .any { it.contains(query, ignoreCase = true) })
@@ -210,7 +211,7 @@ internal class CareHistory(private val a: MainActivity) {
             text.replace(Regex("\\s+"), " ").trim().let {
                 if (it.length > limit) it.take(limit) + "…" else it
             }
-        val source = short(r.optString("source").ifBlank { a.getString(R.string.ui_manual_entry_2) }, 65)
+        val source = short(a.sourceLabel(r).ifBlank { a.getString(R.string.ui_manual_entry_2) }, 65)
         val value =
             when (r.optString("kind")) {
                 "lab" ->

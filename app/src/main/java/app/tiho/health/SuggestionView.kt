@@ -86,7 +86,7 @@ private fun NextSteps.preview(step:NextStep) = with(a) {
         .put("nextStepId",step.id)
         .put("state","planned")
         .put("date",LocalDate.now().plusDays(1).toString())
-        .put("source",words("Из моей записи","From my entry"))
+        .put("source",getString(R.string.note_provenance))
     if (step is NextStep.Lunch) {
         plan.put("title",words("Обед · ","Lunch · ")+step.source.optString("title"))
         editor("routine",plan,step)

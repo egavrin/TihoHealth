@@ -73,8 +73,8 @@ class Emulator:
             time.sleep(0.25)
         raise RuntimeError(f"Expected {expected!r} in {APP}, missing from the visible UI")
 
-    def tap(self, label, *, picker=False):
-        bounds = self.find(label, picker=picker).get("bounds")
+    def tap(self, label, *, picker=False, contains=False):
+        bounds = self.find(label, picker=picker, contains=contains).get("bounds")
         x, y, right, bottom = map(int, re.findall(r"\d+", bounds))
         self.shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
         time.sleep(0.35)
@@ -178,6 +178,21 @@ class Emulator:
         self.screenshot("why-now", label)
         self.log("PASS the user can inspect an opt-in suggestion without granting notification access")
 
+    def languages(self):
+        self.shell("input", "keyevent", "KEYCODE_BACK")
+        for choice, language, history, origin, suffix in (
+            ("Русский", "Язык · Русский", "Лента", "Диалог", "ru"),
+            ("English", "Language · English", "Timeline", "Conversation", "en"),
+        ):
+            self.tap(("Settings", "Настройки"))
+            self.tap(("Language · ", "Язык · "), contains=True)
+            self.tap(choice)
+            self.find(language)
+            self.tap(history)
+            self.find("I need to book a routine visit")
+            self.screenshot("language-" + suffix, origin)
+        self.log("PASS translated provenance, unchanged user words, no second welcome")
+
     def journey(self, extended):
         # Use physical densities so that 380dp and 800dp are repeatable across AVD profiles.
         size = self.shell("wm", "size")
@@ -236,6 +251,7 @@ class Emulator:
                 self.screenshot("folded-again", ("Original · page 2 of 2", "Оригинал · стр. 2 из 2"))
                 self.find("Bring the blue folder.", contains=True)
                 self.suggestion()
+                self.languages()
         finally:
             self.shell("wm", "size", override.group(1) if override else "reset")
 

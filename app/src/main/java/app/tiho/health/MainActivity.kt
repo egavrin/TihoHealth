@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     internal val documentState by viewModels<DocumentState>()
     internal val inbox = DocumentInbox(this)
     internal val history = CareHistory(this)
+    internal val sourceLabel = SourceLabels(this)
     internal val links = CareLinks(this)
     internal val nextSteps = NextSteps(this)
     internal val priorities by lazy { Focus(this) }
@@ -1149,7 +1150,7 @@ class MainActivity : ComponentActivity() {
             content.addView(heading(metric.readable(amount), 28f))
         if (visibleNote(r).isNotBlank() || (metric == null && r.optString("kind") != "meal"))
             content.addView(text(visibleNote(r).ifBlank { getString(R.string.ui_no_note) }, 17f))
-        content.addView(text(words("Источник · ", "Source · ") + r.optString("source",getString(R.string.ui_manual_entry)), 14f, muted))
+        content.addView(text(words("Источник · ", "Source · ") + sourceLabel(r).ifBlank { getString(R.string.ui_manual_entry) }, 14f, muted))
         if (r.has("state")) content.addView(text(statusText(r), 14f, teal, true))
         r.optString("sourceId")
             .takeIf { it.isNotBlank() }

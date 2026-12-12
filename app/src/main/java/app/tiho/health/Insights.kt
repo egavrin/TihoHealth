@@ -115,7 +115,7 @@ object Insights {
                         val value = item.metric.readable(record.getDouble("value"))
                         val label =
                             "${item.metric.title} · $value\n" +
-                                record.optString("source").ifBlank { a.getString(R.string.ui_manual_entry) }
+                                a.sourceLabel(record).ifBlank { a.getString(R.string.ui_manual_entry) }
                         panel.addView(
                             action(label) {
                                     dialog.dismiss()

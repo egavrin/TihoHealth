@@ -198,7 +198,7 @@ internal class LocalReply(
                 val source = d.records.find { it.optString("id") in r.ids }
                 if (source != null)
                     context.addView(
-                        action("${dateLabel(date.toString())} · ${r.source}", R.drawable.ic_book) {
+                        action("${dateLabel(date.toString())} · ${a.sourceLabel(r.source)}", R.drawable.ic_book) {
                             detail(source)
                         }
                     )
