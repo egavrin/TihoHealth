@@ -628,9 +628,9 @@ class MainActivity : ComponentActivity() {
         imprint.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         if (welcoming) {
             if (resources.configuration.fontScale <= 1.32f) {
-                imprint.addView(languageRow(), LinearLayout.LayoutParams(-2, -2))
+                imprint.addView(languageRow(compact = true), LinearLayout.LayoutParams(-2, -2))
                 body.addView(imprint)
-            } else body.addView(languageRow())
+            } else body.addView(languageRow(compact = true))
             welcome(body)
             return
         }

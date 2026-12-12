@@ -50,7 +50,7 @@ Regression criteria for the guide are the exact printed sentence **and** the one
 
 ### Compact first use
 
-At 320 × 720 dp, default text and reduced motion, the English system-language action left only 45 dp for the name. The final letter wrapped and the bottom of Connect AI sat behind the fixed composer. Require one line for the name and two fully visible 48 dp setup actions. Repeat in Russian. At larger text allow scrolling, keep the composer available and check the name again after skipping setup. The extended installed gate includes this short first screen.
+At 320 × 720 dp, default text and reduced motion, the English system-language action left only 45 dp for the name. The final letter wrapped and the bottom of Connect AI sat behind the fixed composer. Require one line for the name and two fully visible 48 dp setup actions. Repeat in Russian. At larger text allow scrolling, keep the composer available and check the name again after skipping setup. The [first candidate](screens/log/welcome-320-before.png) failed the new extended gate with a 62 dp wordmark and just 20 dp of the 48 dp Connect AI target visible. On the [revised screen](screens/log/welcome-320.png) the name stays on one line and both actions are fully visible. The welcome shows the effective language. Settings still identifies System. At [200% in Russian](screens/log/welcome-320-large.png) the illustration yields space to the offline action and the second option is a scroll away.
 
 ### Sensitive actions
 

@@ -24,7 +24,7 @@
     <string name="connect_ai">Connect AI</string>
     <string name="welcome_local">Start without AI</string>
     <string name="welcome_title">What would you like to remember?</string>
-    <string name="welcome_body">Write a thought or record your voice below. Your notebook works offline. Connect OpenAI for transcription and scan review.</string>
+    <string name="welcome_body">Type or record a note below, even offline. OpenAI can transcribe audio and read scans.</string>
     <string name="welcome_repeat">Show welcome again</string>
     <string name="saved_audio">Voice note</string>
     <string name="documents">Documents</string>
