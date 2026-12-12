@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import time
+import uuid
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,18 +51,21 @@ class Emulator:
         require("Status: ok" in result, "Cannot start the installed activity")
         self.find(("Today", "Сегодня"))
 
-    def find(self, expected):
+    def find(self, expected, *, contains=False, picker=False):
         end = time.monotonic() + 15
         while time.monotonic() < end:
             try:
                 raw = self.adb("exec-out", "uiautomator", "dump", "/dev/tty")
                 tree = ET.fromstring(raw.split(b"</hierarchy>")[0] + b"</hierarchy>")
                 for node in tree.iter("node"):
-                    if node.get("package") != APP:
+                    owner = node.get("package", "")
+                    if owner not in ({"com.google.android.documentsui", "com.android.documentsui"}
+                                     if picker else {APP}):
                         continue
                     alternatives = expected if isinstance(expected, tuple) else (expected,)
-                    if any(value in (node.get("text"), node.get("content-desc"), node.get("hint"))
-                           for value in alternatives):
+                    labels = [node.get(key) or "" for key in ("text", "content-desc", "hint")]
+                    if any((value in text if contains else value == text)
+                           for value in alternatives for text in labels):
                         self.log(f"PASS expected and observed {expected!r}")
                         return node
             except ET.ParseError:
@@ -69,8 +73,8 @@ class Emulator:
             time.sleep(0.25)
         raise RuntimeError(f"Expected {expected!r} in {APP}, missing from the visible UI")
 
-    def tap(self, label):
-        bounds = self.find(label).get("bounds")
+    def tap(self, label, *, picker=False):
+        bounds = self.find(label, picker=picker).get("bounds")
         x, y, right, bottom = map(int, re.findall(r"\d+", bounds))
         self.shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
         time.sleep(0.35)
@@ -84,7 +88,76 @@ class Emulator:
         require(png.startswith(b"\x89PNG\r\n"), "Invalid screenshot")
         target.write_bytes(png)
 
-    def journey(self):
+    def guide(self):
+        # Exercise the same system picker a person sees. Never grant broad storage access.
+        guide = ROOT / "qa/samples/harbor.pdf"
+        name = "Harbor-" + uuid.uuid4().hex[:10] + ".pdf"
+        root = "content://media/external/downloads"
+        self.log(f"Picker input {name} from qa/samples/harbor.pdf, SHA-256 {sha256(guide.read_bytes()).hexdigest()}")
+        self.shell("content", "insert", "--uri", root, "--bind", "_display_name:s:" + name,
+                   "--bind", "mime_type:s:application/pdf")
+        row = self.shell(f"""content query --uri {root} --projection _id --where "_display_name='{name}'" """)
+        ids = re.findall(r"_id=(\d+)", row)
+        require(len(ids) == 1, "Missing or ambiguous test file")
+        uri = root + "/" + ids[0]
+        try:
+            subprocess.run(["adb", "-s", self.serial, "shell", "-T", "content", "write", "--uri", uri],
+                           input=guide.read_bytes(), timeout=30, check=True)
+            self.tap(("Attach a file", "Прикрепить файл"))
+            self.tap(name, picker=True)
+            self.find(("Review ready", "Разбор готов"))
+            self.find(name)
+        finally:
+            self.shell("content", "delete", "--uri", uri)
+        # The app must have its own private original by this point.
+        self.shell("input", "keyevent", "KEYCODE_HOME")
+        self.shell("am", "start", "-W", "-n", ACTIVITY)
+        self.tap(("Ask about this document", "Спросить о документе"))
+        for i, (question, answer) in enumerate([
+            ("What should I bring", "Bring the blue folder."),
+            ("Where do we meet", "Meet in the South Room."),
+            ("Where is the telescope", ("No match in the text", "В прочитанной части совпадения нет")),
+        ]):
+            if i:
+                self.tap(("Ask another question", "Задать ещё вопрос"))
+            self.shell("input", "text", question.replace(" ", "%s"))
+            self.find(question)
+            self.tap(("Send", "Отправить"))
+            self.find(answer, contains=True)
+            if i < 2:
+                page = 2 - i
+                label = (f"Original · page {page} of 2", f"Оригинал · стр. {page} из 2")
+                self.screenshot(f"quote-{page}", label)
+                self.tap(label)
+                self.screenshot(f"original-{page}", (f"Page {page} of 2", f"Страница {page} из 2"))
+                self.shell("input", "keyevent", "KEYCODE_BACK")
+        self.shell("am", "force-stop", APP)
+        self.launch()
+        self.tap(("Timeline", "Лента"))
+        self.tap("What should I bring")
+        self.tap(("Open in conversation", "Открыть в диалоге"))
+        self.find("Bring the blue folder.", contains=True)
+        self.screenshot("earlier-answer", ("Original · page 2 of 2", "Оригинал · стр. 2 из 2"))
+        self.log("PASS local file, exact quotes, original pages, missing evidence and earlier turn after restart")
+
+    def suggestion(self):
+        self.shell("am", "force-stop", APP)
+        self.launch()
+        self.tap(("Ask or leave a note", "Спросите или запишите"))
+        plan = "I need to book a routine visit"
+        self.shell("input", "text", plan.replace(" ", "%s"))
+        self.find(plan)
+        self.tap(("Send", "Отправить"))
+        self.tap(("Suggest reminders on Today", "Предлагать напоминания на «Сегодня»"))
+        self.tap(("Back", "Назад"))
+        self.tap(("Today", "Сегодня"))
+        self.find(("A reminder to book the visit?", "Напомнить записаться на приём?"))
+        self.tap(("Why now", "Почему сейчас"))
+        self.find(("There’s no reminder linked", "Связанного напоминания"), contains=True)
+        self.screenshot("why-now", plan)
+        self.log("PASS the user can inspect an opt-in suggestion without granting notification access")
+
+    def journey(self, extended):
         # Use physical densities so that 380dp and 800dp are repeatable across AVD profiles.
         size = self.shell("wm", "size")
         density = int(re.findall(r"density:\s*(\d+)", self.shell("wm", "density"))[-1])
@@ -129,6 +202,9 @@ class Emulator:
             self.tap(("Timeline", "Лента"))
             self.screenshot("restarted", NOTE)
             self.log("PASS keyless send, resize, draft recovery, undo, restart and timeline retrieval")
+            if extended:
+                self.guide()
+                self.suggestion()
         finally:
             self.shell("wm", "size", override.group(1) if override else "reset")
 
@@ -136,6 +212,7 @@ class Emulator:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
+    parser.add_argument("--extended", action="store_true", help="Also exercise the system PDF picker and local suggestion")
     args = parser.parse_args()
     name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     output = ROOT / "build" / "smoke" / name
@@ -151,7 +228,7 @@ def main():
     try:
         log("Revision " + run("git", "rev-parse", "HEAD").decode().strip())
         log("Changes " + (run("git", "status", "--short", "--", "app", "qa").decode().strip() or "none"))
-        log(f"python qa/smoke.py --serial {args.serial} · input {NOTE}")
+        log(f"python qa/smoke.py --serial {args.serial}" + (" --extended" if args.extended else "") + f" · input {NOTE}")
         log("Physical device, providers and live OpenAI: NOT RUN in this gate")
         device.ready()
         cmd = (["gradlew.bat"] if os.name == "nt" else ["bash", "gradlew"]) + [
@@ -170,7 +247,7 @@ def main():
         result = device.adb("install", "--no-incremental", str(apk))
         require(b"Success" in result, "Install failed")
         try:
-            device.journey()
+            device.journey(args.extended)
         finally:
             require(b"Success" in device.adb("uninstall", APP), "Smoke cleanup failed")
     except Exception as error:
