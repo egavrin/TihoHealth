@@ -139,7 +139,12 @@ internal class DocumentReview(private val a: MainActivity) {
                     if (sources.size == 1) "Сверить с оригиналом"
                     else "Открыть · ${source.getString("title")}"
                 ) {
-                    a.labs.preview(source)
+                    a.labs.preview(
+                        source,
+                        group.firstNotNullOfOrNull {
+                            it.data.optInt("sourcePage").takeIf { page -> page > 0 }
+                        } ?: 1,
+                    )
                 }
             )
             group.forEach { row ->
@@ -198,7 +203,7 @@ internal class DocumentReview(private val a: MainActivity) {
             a.toast(
                 if (entries.isEmpty()) "Новых строк нет" else "Сохранено записей · ${entries.size}"
             )
-            a.labs.show()
+            a.labs.show(valuesFirst = true)
         }
     }
 }

@@ -113,7 +113,17 @@ internal enum class LocalSkill(val label: String, val phrases: Set<String>) {
     ),
     LABS(
         "Мои анализы",
-        setOf("покажи анализы", "мои анализы", "покажи мои анализы", "открой анализы"),
+        setOf(
+            "покажи анализы",
+            "мои анализы",
+            "покажи мои анализы",
+            "открой анализы",
+            "покажи документы",
+            "мои документы",
+            "найди в документах",
+            "найди в анализах",
+            "открой документы",
+        ),
     ),
     VISIT(
         "Подготовиться к визиту",
@@ -152,6 +162,25 @@ internal enum class LocalSkill(val label: String, val phrases: Set<String>) {
             val clean =
                 text.trim().lowercase().trimEnd('.', '?', '!').replace(Regex("""\s+"""), " ")
             return entries.firstOrNull { clean in it.phrases }
+        }
+
+        private const val ARCHIVE = """в\s+(?:моих\s+)?(?:анализах|документах|бланках|pdf|пдф)"""
+        private val documentRequest =
+            Regex(
+                """(?iu)^(?:пожалуйста[,\s]+)?(?:найди|найти|поищи|покажи|поиск)\s+(?:$ARCHIVE(?:\s*[,.:—-]\s*|\s+)(.+)|(.+?)\s+$ARCHIVE)$"""
+            )
+
+        fun documentQuery(text: String): String? {
+            if (text.length > 400) return null
+            val match =
+                documentRequest.matchEntire(text.trim().trimEnd('.', '?', '!')) ?: return null
+            return match.groupValues
+                .drop(1)
+                .firstOrNull { it.isNotBlank() }
+                ?.trim()
+                ?.trim('«', '»', '"')
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
         }
 
         private val command =

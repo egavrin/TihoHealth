@@ -2,10 +2,8 @@ package app.tiho.health
 
 import android.app.AlertDialog
 import android.content.Intent
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.text.InputType
-import android.view.View
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
@@ -39,14 +37,21 @@ class Labs(private val a: MainActivity) {
         }
     private val documents = DocumentFlow(a)
 
-    internal fun received(batch: DocumentInbox.Batch) = documents.received(batch)
+    internal fun received(batch: DocumentInbox.Batch) {
+        closeList()
+        documents.received(batch)
+    }
 
     internal fun hasAutomatic() = documents.hasAutomatic()
 
     internal fun automaticSettings() = documents.settings()
 
-    internal fun preview(source: JSONObject) =
-        localPreview(File(sources, source.getString("photo")), source.getString("mime"))
+    internal fun preview(source: JSONObject, page: Int = 1) =
+        localPreview(
+            File(sources, source.getString("photo")),
+            source.getString("mime"),
+            page.coerceAtLeast(1),
+        )
 
     private val export =
         a.registerForActivityResult(
@@ -75,73 +80,32 @@ class Labs(private val a: MainActivity) {
         return "${r.optString("title", "Показатель")} · $value ${r.optString("unit")} · $date"
     }
 
-    fun show() {
+    fun show(valuesFirst: Boolean = false, query: String = "") {
         closeList()
-        val panel =
-            LinearLayout(a).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(a.dp(18), a.dp(10), a.dp(18), a.dp(8))
-            }
-        panel.addView(
-            a.button("Добавить показатель", true) {
-                closeList()
-                edit()
-            }
-        )
-        panel.addView(
-            a.button("Добавить PDF или фото") {
-                closeList()
-                pick.launch(arrayOf("application/pdf", "image/*"))
-            }
-        )
-        panel.addView(
-            a.text(
-                "Можно отправить PDF или фото из почты через «Поделиться» → «Тихо». Оригиналы сохраняются на телефоне.",
-                14f,
-            )
-        )
-        val scroll = ScrollView(a)
-        val list = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         val values =
             labs()
                 .sortedWith(
                     compareByDescending<JSONObject> { it.optString("resultDate") }
                         .thenBy { it.optString("title") }
                 )
-        if (values.isEmpty()) list.addView(a.text("Показателей пока нет"))
-        values.forEach { r ->
-            list.addView(
-                a.button(label(r)) {
-                    closeList()
-                    detail(r)
-                }
-            )
-        }
-        val originals = sourceRecords().asReversed()
-        list.addView(a.text("Оригиналы · ${originals.size}", 19f))
-        originals.forEachIndexed { index, r ->
-            list.addView(
-                a.button(
-                    "${index + 1}. ${r.optString("title", "Анализ")} · ${r.optString("mime")}"
-                ) {
-                    closeList()
-                    detail(r)
-                }
-            )
-        }
-        scroll.addView(list)
-        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         listDialog =
-            AlertDialog.Builder(a)
-                .setTitle("Мои анализы")
-                .setView(panel)
-                .setNegativeButton("Закрыть", null)
-                .show()
-                .also {
-                    // Follow the current window through folds instead of keeping its old pixel
-                    // height.
-                    it.window?.setLayout(-1, -1)
-                }
+            DocumentLibrary(
+                    a,
+                    sourceRecords().asReversed(),
+                    values,
+                    ::label,
+                    addFile = ::importDocument,
+                    addMarker = {
+                        closeList()
+                        edit()
+                    },
+                    openEntry = {
+                        closeList()
+                        detail(it)
+                    },
+                    openPage = ::preview,
+                )
+                .show(valuesFirst, query)
     }
 
     fun detail(r: JSONObject) {
@@ -225,11 +189,14 @@ class Labs(private val a: MainActivity) {
             )
         }
         option("Изменить") { edit(r) }
-        option("Открыть источник") {
-            sourceRecords()
-                .find { it.optString("id") == r.optString("sourceId") }
-                ?.let(::sourceDetail) ?: a.toast("Источник не прикреплён")
-        }
+        sourceRecords()
+            .find { it.optString("id") == r.optString("sourceId") }
+            ?.let { doc ->
+                val page = r.optInt("sourcePage")
+                if (page > 0 && doc.optString("mime") == "application/pdf")
+                    option("Сверить на странице $page") { preview(doc, page) }
+                option("Открыть источник") { sourceDetail(doc) }
+            }
         option("Вопросы по моему результату · AI") {
             a.assistant.askAboutLab(
                 label(r) +
@@ -384,7 +351,11 @@ class Labs(private val a: MainActivity) {
             .onFailure { localPreview(file, mime) }
     }
 
-    private fun localPreview(file: File, mime: String) {
+    private fun localPreview(file: File, mime: String, pageNumber: Int = 1) {
+        if (mime == "application/pdf") {
+            PdfViewer(a, file).show(pageNumber)
+            return
+        }
         runCatching {
                 val form = a.column().apply { setPadding(a.dp(12), 0, a.dp(12), a.dp(8)) }
                 val image = PagePicture(a)
@@ -392,89 +363,31 @@ class Labs(private val a: MainActivity) {
                     a.text("Нажмите на страницу или разведите пальцы, чтобы увеличить.", 12f)
                 )
                 form.addView(image)
-                val status = a.text("", 14f)
-                form.addView(status)
-                if (mime == "application/pdf") {
-                    val buttons = mutableListOf<Button>()
-                    var index = 0
-                    var count = 0
-                    var shown: Bitmap? = null
-                    val dialog =
-                        AlertDialog.Builder(a)
-                            .setTitle("Оригинал · PDF")
-                            .setView(ScrollView(a).apply { addView(form) })
-                            .setPositiveButton("Закрыть", null)
-                            .create()
-                    fun renderPage(page: Int) {
-                        a.runJob("Открываем страницу…") {
-                            val target = File.createTempFile("page-", ".jpg", a.cacheDir)
-                            try {
-                                val info = PdfFiles.read(a, file, page, target)
-                                if (!dialog.isShowing) return@runJob
-                                val bitmap =
-                                    BitmapFactory.decodeFile(target.path)
-                                        ?: error("Страница не читается")
-                                index = page
-                                count = info.count
-                                image.reset()
-                                image.setImageBitmap(bitmap)
-                                shown?.recycle()
-                                shown = bitmap
-                                status.text = "Страница ${index+1} из $count"
-                                buttons.forEachIndexed { i, b ->
-                                    b.visibility = if (count > 1) View.VISIBLE else View.GONE
-                                    b.isEnabled = if (i == 0) index > 0 else index + 1 < count
-                                }
-                            } finally {
-                                target.delete()
-                            }
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.path, bounds)
+                var sample = 1
+                while (
+                    bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 2400
+                ) sample *= 2
+                val bitmap =
+                    BitmapFactory.decodeFile(
+                        file.path,
+                        BitmapFactory.Options().apply { inSampleSize = sample },
+                    ) ?: error("Фото не читается")
+                image.reset()
+                image.setImageBitmap(bitmap)
+                AlertDialog.Builder(a)
+                    .setTitle("Оригинал · фото")
+                    .setView(ScrollView(a).apply { addView(form) })
+                    .setPositiveButton("Закрыть", null)
+                    .create()
+                    .also { dialog ->
+                        dialog.setOnDismissListener {
+                            image.setImageDrawable(null)
+                            bitmap.recycle()
                         }
+                        dialog.show()
                     }
-                    buttons.add(
-                        a.button("Предыдущая страница") { if (index > 0) renderPage(index - 1) }
-                    )
-                    buttons.add(
-                        a.button("Следующая страница") {
-                            if (index + 1 < count) renderPage(index + 1)
-                        }
-                    )
-                    buttons.forEach {
-                        it.visibility = View.GONE
-                        form.addView(it)
-                    }
-                    dialog.setOnDismissListener {
-                        image.setImageDrawable(null)
-                        shown?.recycle()
-                    }
-                    dialog.show()
-                    renderPage(0)
-                } else {
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeFile(file.path, bounds)
-                    var sample = 1
-                    while (
-                        bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 2400
-                    ) sample *= 2
-                    val bitmap =
-                        BitmapFactory.decodeFile(
-                            file.path,
-                            BitmapFactory.Options().apply { inSampleSize = sample },
-                        ) ?: error("Фото не читается")
-                    image.reset()
-                    image.setImageBitmap(bitmap)
-                    AlertDialog.Builder(a)
-                        .setTitle("Оригинал · фото")
-                        .setView(ScrollView(a).apply { addView(form) })
-                        .setPositiveButton("Закрыть", null)
-                        .create()
-                        .also { dialog ->
-                            dialog.setOnDismissListener {
-                                image.setImageDrawable(null)
-                                bitmap.recycle()
-                            }
-                            dialog.show()
-                        }
-                }
             }
             .onFailure { a.toast("Не удалось открыть оригинал") }
     }

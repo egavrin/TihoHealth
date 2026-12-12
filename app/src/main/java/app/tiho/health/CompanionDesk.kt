@@ -241,6 +241,12 @@ class CompanionDesk(private val a: MainActivity) {
                 }
                 return
             }
+            LocalSkill.documentQuery(query)?.let { request ->
+                state.draft(false, "")
+                compose?.setText("")
+                a.labs.show(query = request)
+                return
+            }
             LocalSkill.match(query)?.let { skill ->
                 state.draft(false, "")
                 compose?.setText("")
@@ -1011,10 +1017,12 @@ class CompanionDesk(private val a: MainActivity) {
             }
         fun update(value: String) {
             val skill = if (food) null else LocalSkill.match(value)
+            val searchFiles = !food && LocalSkill.documentQuery(value) != null
             val remember = !food && LocalSkill.memoryText(value) != null
             primary.text =
                 when {
                     remember -> "Запомнить"
+                    searchFiles -> "Найти на телефоне"
                     skill != null -> skill.label
                     food && picture.exists() -> "Фото и текст"
                     else -> "Отправить"
@@ -1025,7 +1033,7 @@ class CompanionDesk(private val a: MainActivity) {
                         if (memory.include)
                             "Подсказка сохранится локально и будет добавляться к следующим запросам."
                         else "Сохраним подсказку только на телефоне."
-                    skill != null -> "Откроется на телефоне, без отправки в сеть."
+                    skill != null || searchFiles -> "Откроется на телефоне, без отправки в сеть."
                     food && picture.exists() -> "Перед отправкой в OpenAI можно убрать вложение."
                     else ->
                         if (prior(food).isNotBlank() || (!food && memory.include))
