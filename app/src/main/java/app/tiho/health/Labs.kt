@@ -18,7 +18,7 @@ class Labs(private val a: MainActivity) {
     private val sources
         get() = File(a.filesDir, "sources").apply { mkdirs() }
 
-    private var listDialog: AlertDialog? = null
+    private var listDialog: android.app.Dialog? = null
 
     private fun closeList() {
         listDialog?.dismiss()
@@ -39,10 +39,10 @@ class Labs(private val a: MainActivity) {
 
     internal fun received(batch: DocumentInbox.Batch) {
         closeList()
+        a.documentState.batch = null
         documents.received(batch)
     }
 
-    internal fun hasAutomatic() = documents.hasAutomatic()
 
     internal fun automaticSettings() = documents.settings()
 
@@ -60,13 +60,13 @@ class Labs(private val a: MainActivity) {
             val source = exportSource
             exportSource = null
             if (uri != null && source?.isFile == true)
-                a.runJob("Сохраняем копию…") {
+                a.runJob(a.getString(R.string.ui_saving_copy)) {
                     withContext(Dispatchers.IO) {
                         a.contentResolver.openOutputStream(uri)?.use { out ->
                             source.inputStream().use { it.copyTo(out) }
-                        } ?: error("Не удалось открыть место сохранения")
+                        } ?: error(a.getString(R.string.ui_could_not_open_destination))
                     }
-                    a.toast("Копия сохранена")
+                    a.toast(a.getString(R.string.ui_copy_saved))
                 }
         }
 
@@ -75,9 +75,9 @@ class Labs(private val a: MainActivity) {
     private fun sourceRecords() = a.store.records().filter { it.optString("kind") == "labSource" }
 
     private fun label(r: JSONObject): String {
-        val date = r.optString("resultDate").ifBlank { "Дата не указана" }
-        val value = r.optString("value").ifBlank { "значение не указано" }
-        return "${r.optString("title", "Показатель")} · $value ${r.optString("unit")} · $date"
+        val date = r.optString("resultDate").ifBlank { a.getString(R.string.ui_date_unknown) }
+        val value = r.optString("value").ifBlank { a.getString(R.string.ui_value_unknown) }
+        return "${r.optString("title", a.words("Показатель","Reading"))} · $value ${r.optString("unit")} · $date"
     }
 
     fun show(valuesFirst: Boolean = false, query: String = "") {
@@ -109,14 +109,14 @@ class Labs(private val a: MainActivity) {
     }
 
     fun detail(r: JSONObject) {
-        if (r.optString("kind") == "labSource") sourceDetail(r) else markerDetail(r)
+        if (r.optString("kind") == "labSource") a.assistant.focusDocument(r.getString("id")) else markerDetail(r)
     }
 
-    private fun sourceDetail(r: JSONObject) {
+    internal fun details(r: JSONObject) {
         val file = File(sources, r.optString("photo"))
         val linked = a.store.records().filter { it.optString("sourceId") == r.optString("id") }
         val panel = a.column().apply { setPadding(a.dp(20), 0, a.dp(20), a.dp(8)) }
-        panel.addView(a.text("Связанных записей · ${linked.size}. Оригинал на телефоне.", 14f))
+        panel.addView(a.text(a.getString(R.string.ui_1_s_linked_entries_original_stored, linked.size), 14f))
         lateinit var dialog: AlertDialog
         fun option(title: String, action: () -> Unit) {
             panel.addView(
@@ -126,13 +126,10 @@ class Labs(private val a: MainActivity) {
                 }
             )
         }
-        option("Открыть оригинал") { localPreview(file, r.optString("mime")) }
+        option(a.getString(R.string.ui_open_original)) { localPreview(file, r.optString("mime")) }
         a.links.fromDocument(panel, r)
-        option("Добавить показатель") { edit(sourceId = r.optString("id")) }
-        if (r.optString("mime") == "application/pdf") {
-            option("Прочитать на телефоне") { documents.reread(r) }
-        }
-        option("Распознать с AI") { documents.cloud(r) }
+        option(a.getString(R.string.ui_add_a_reading_2)) { edit(sourceId = r.optString("id")) }
+        option(a.words("Перечитать на телефоне","Read again on this device")) { documents.reread(r) }
         linked.forEach { entry ->
             option(
                 if (entry.optString("kind") == "lab") label(entry) else entry.optString("title")
@@ -140,18 +137,18 @@ class Labs(private val a: MainActivity) {
                 a.detail(entry)
             }
         }
-        option("Переименовать") { renameSource(r) }
-        option("Открыть в другом приложении") { open(file, r.optString("mime")) }
-        option("Экспортировать оригинал") {
+        option(a.getString(R.string.ui_rename)) { renameSource(r) }
+        option(a.getString(R.string.ui_open_in_another_app)) { open(file, r.optString("mime")) }
+        option(a.getString(R.string.ui_export_original)) {
             exportSource = file
             export.launch(file.name)
         }
-        option("Удалить оригинал") { confirmDelete(r, linked) }
+        option(a.getString(R.string.ui_delete_original)) { confirmDelete(r, linked) }
         dialog =
             AlertDialog.Builder(a)
-                .setTitle(r.optString("title", "Оригинал"))
+                .setTitle(r.optString("title", a.getString(R.string.ui_original)))
                 .setView(ScrollView(a).apply { addView(panel) })
-                .setNegativeButton("Закрыть", null)
+                .setNegativeButton(a.getString(R.string.ui_close), null)
                 .create()
         dialog.show()
     }
@@ -169,13 +166,16 @@ class Labs(private val a: MainActivity) {
             same.joinToString("\n") {
                 "${it.optString("resultDate")}: ${it.optString("value")} ${it.optString("unit")}"
             }
-        val range = r.optString("refText").ifBlank { "Не указан" }
+        val range = r.optString("refText").ifBlank { a.getString(R.string.ui_not_supplied) }
         val questions =
-            "Менялся ли показатель с учётом метода лаборатории? Нужно ли обсудить питание, нагрузку или повторное измерение?"
+            a.getString(R.string.ui_has_the_reading_changed_given_the)
         val panel = a.column().apply { setPadding(a.dp(20), 0, a.dp(20), a.dp(8)) }
         panel.addView(
             a.text(
-                "${label(r)}\nРеференс лаборатории: $range\n\nИстория того же показателя и единицы:\n${comparison.ifBlank { "Нет датированных записей" }}\n\nВопросы врачу: $questions",
+                label(r) + a.words("\nРеференс лаборатории · ", "\nLab reference · ") + range +
+                    a.words("\n\nТот же показатель и единицы\n", "\n\nSame reading and units\n") +
+                    comparison.ifBlank { a.words("Нет датированных записей","No dated results") } +
+                    a.words("\n\nВопросы врачу\n","\n\nQuestions for a clinician\n") + questions,
                 15f,
             )
         )
@@ -188,45 +188,45 @@ class Labs(private val a: MainActivity) {
                 }
             )
         }
-        option("Изменить") { edit(r) }
+        option(a.getString(R.string.ui_edit_2)) { edit(r) }
         sourceRecords()
             .find { it.optString("id") == r.optString("sourceId") }
             ?.let { doc ->
                 val page = r.optInt("sourcePage")
                 if (page > 0 && doc.optString("mime") == "application/pdf")
-                    option("Сверить на странице $page") { preview(doc, page) }
-                option("Открыть источник") { sourceDetail(doc) }
+                    option(a.getString(R.string.ui_check_on_page_1_s, page)) { preview(doc, page) }
+                option(a.getString(R.string.ui_open_source)) { details(doc) }
             }
-        option("Вопросы по моему результату · AI") {
+        option(a.getString(R.string.ui_questions_about_my_result_ai)) {
             a.assistant.askAboutLab(
                 label(r) +
-                    "\nРеференс лаборатории · " +
+                    a.getString(R.string.ui_nlab_reference) +
                     range +
-                    "\nИстория · " +
+                    a.getString(R.string.ui_nhistory) +
                     comparison.takeLast(1200),
                 r.getString("id"),
             )
         }
-        option("Сохранить вопросы в дневник") {
+        option(a.getString(R.string.ui_save_questions_to_journal)) {
             a.store.put(
                 JSONObject()
                     .put("kind", "journal")
-                    .put("title", "Вопросы врачу · ${r.optString("title")}")
+                    .put("title", a.words("Вопросы врачу · ${r.optString("title")}", "Questions for my clinician · ${r.optString("title")}"))
                     .put("labId", r.getString("id"))
                     .put("careQuestion", true)
                     .put("note", "${label(r)}\n$questions")
-                    .put("source", "Черновик по анализам; проверить с врачом")
+                    .put("source", a.getString(R.string.ui_test_result_draft_discuss_with_a))
                     .put("userEdited", true)
             )
             a.refresh()
-            a.toast("Черновик вопросов сохранён")
+            a.toast(a.getString(R.string.ui_draft_questions_saved))
         }
-        option("Удалить показатель") { confirmDelete(r, emptyList()) }
+        option(a.getString(R.string.ui_delete_reading)) { confirmDelete(r, emptyList()) }
         dialog =
             AlertDialog.Builder(a)
-                .setTitle("Показатель")
+                .setTitle(a.getString(R.string.ui_reading_2))
                 .setView(ScrollView(a).apply { addView(panel) })
-                .setNegativeButton("Закрыть", null)
+                .setNegativeButton(a.getString(R.string.ui_close), null)
                 .create()
         dialog.show()
     }
@@ -236,11 +236,11 @@ class Labs(private val a: MainActivity) {
 
     private fun renameSource(source: JSONObject) {
         val form = a.column().apply { setPadding(a.dp(20), 0, a.dp(20), 0) }
-        val title = a.input(form, "Название оригинала", source.optString("title"))
+        val title = a.input(form, a.getString(R.string.ui_original_file_name), source.optString("title"))
         AlertDialog.Builder(a)
-            .setTitle("Название оригинала")
+            .setTitle(a.getString(R.string.ui_original_file_name))
             .setView(form)
-            .setPositiveButton("Сохранить") { _, _ ->
+            .setPositiveButton(a.getString(R.string.ui_save)) { _, _ ->
                 val name = title.text.toString().trim()
                 if (name.isNotBlank()) {
                     a.store.put(
@@ -249,7 +249,7 @@ class Labs(private val a: MainActivity) {
                     a.refresh()
                 }
             }
-            .setNegativeButton("Отмена", null)
+            .setNegativeButton(a.getString(R.string.ui_cancel), null)
             .show()
     }
 
@@ -260,25 +260,25 @@ class Labs(private val a: MainActivity) {
                 setPadding(a.dp(20), 0, a.dp(20), 0)
             }
         val name =
-            field(form, "Показатель, например гемоглобин *", existing?.optString("title").orEmpty())
-        val value = field(form, "Значение *", existing?.optString("value").orEmpty())
-        val unit = field(form, "Единица, как в бланке", existing?.optString("unit").orEmpty())
+            field(form, a.getString(R.string.ui_reading_such_as_haemoglobin), existing?.optString("title").orEmpty())
+        val value = field(form, a.getString(R.string.ui_value_2), existing?.optString("value").orEmpty())
+        val unit = field(form, a.getString(R.string.ui_unit_as_printed), existing?.optString("unit").orEmpty())
         val range =
-            field(form, "Референс лаборатории, дословно", existing?.optString("refText").orEmpty())
+            field(form, a.getString(R.string.ui_lab_reference_as_printed), existing?.optString("refText").orEmpty())
         val date =
             field(
                 form,
-                "Дата анализа ГГГГ-ММ-ДД (можно оставить пустой)",
+                a.getString(R.string.ui_test_date_yyyy_mm_dd_optional),
                 existing?.optString("resultDate").orEmpty(),
             )
         value.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         val holder = ScrollView(a).apply { addView(form) }
         val dialog =
             AlertDialog.Builder(a)
-                .setTitle(if (existing == null) "Новый показатель" else "Исправить показатель")
+                .setTitle(if (existing == null) a.getString(R.string.ui_new_reading) else a.getString(R.string.ui_correct_reading))
                 .setView(holder)
-                .setPositiveButton("Сохранить", null)
-                .setNegativeButton("Отмена", null)
+                .setPositiveButton(a.getString(R.string.ui_save), null)
+                .setNegativeButton(a.getString(R.string.ui_cancel), null)
                 .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -286,14 +286,14 @@ class Labs(private val a: MainActivity) {
                 val number = value.text.toString().trim()
                 val whenMeasured = date.text.toString().trim()
                 if (title.isBlank() || number.isBlank()) {
-                    a.toast("Укажите показатель и значение")
+                    a.toast(a.getString(R.string.ui_add_the_reading_name_and_value))
                     return@setOnClickListener
                 }
                 if (
                     whenMeasured.isNotBlank() &&
                         runCatching { LocalDate.parse(whenMeasured) }.isFailure
                 ) {
-                    a.toast("Дата должна быть в формате ГГГГ-ММ-ДД")
+                    a.toast(a.getString(R.string.ui_use_yyyy_mm_dd_for_the))
                     return@setOnClickListener
                 }
                 val r =
@@ -316,24 +316,25 @@ class Labs(private val a: MainActivity) {
 
     private fun confirmDelete(r: JSONObject, linked: List<JSONObject>) {
         AlertDialog.Builder(a)
-            .setTitle("Удалить запись?")
+            .setTitle(a.getString(R.string.ui_delete_entry_2))
             .setMessage(
-                if (linked.isEmpty()) "Запись будет удалена с устройства."
-                else "Удалить оригинал и связанные записи (${linked.size}) с устройства?"
+                if (linked.isEmpty()) a.getString(R.string.ui_the_entry_will_be_removed_from)
+                else a.getString(R.string.ui_delete_the_original_and_1_s, linked.size)
             )
-            .setPositiveButton("Удалить") { _, _ ->
+            .setPositiveButton(a.getString(R.string.ui_delete)) { _, _ ->
                 a.store.removeGroup((linked + r).mapTo(mutableSetOf()) { it.getString("id") })
                 if (r.optString("kind") == "labSource")
                     File(a.cacheDir, "lab-preview").listFiles()?.forEach { it.delete() }
                 a.refresh()
+                a.assistant.redrawConversation()
             }
-            .setNegativeButton("Отмена", null)
+            .setNegativeButton(a.getString(R.string.ui_cancel), null)
             .show()
     }
 
     private fun open(file: File, mime: String) {
         if (!file.isFile) {
-            a.toast("Оригинал не найден")
+            a.toast(a.getString(R.string.ui_original_not_found))
             return
         }
         runCatching {
@@ -360,7 +361,7 @@ class Labs(private val a: MainActivity) {
                 val form = a.column().apply { setPadding(a.dp(12), 0, a.dp(12), a.dp(8)) }
                 val image = PagePicture(a)
                 form.addView(
-                    a.text("Нажмите на страницу или разведите пальцы, чтобы увеличить.", 12f)
+                    a.text(a.getString(R.string.ui_tap_or_pinch_to_zoom), 12f)
                 )
                 form.addView(image)
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -373,13 +374,13 @@ class Labs(private val a: MainActivity) {
                     BitmapFactory.decodeFile(
                         file.path,
                         BitmapFactory.Options().apply { inSampleSize = sample },
-                    ) ?: error("Фото не читается")
+                    ) ?: error(a.getString(R.string.ui_could_not_read_photo))
                 image.reset()
                 image.setImageBitmap(bitmap)
                 AlertDialog.Builder(a)
-                    .setTitle("Оригинал · фото")
+                    .setTitle(a.getString(R.string.ui_original_photo))
                     .setView(ScrollView(a).apply { addView(form) })
-                    .setPositiveButton("Закрыть", null)
+                    .setPositiveButton(a.getString(R.string.ui_close), null)
                     .create()
                     .also { dialog ->
                         dialog.setOnDismissListener {
@@ -389,6 +390,6 @@ class Labs(private val a: MainActivity) {
                         dialog.show()
                     }
             }
-            .onFailure { a.toast("Не удалось открыть оригинал") }
+            .onFailure { a.toast(a.getString(R.string.ui_could_not_open_original)) }
     }
 }

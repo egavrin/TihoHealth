@@ -6,7 +6,7 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 
 /**
- * Text and offsets are private to one open library. Never write search material to Store or disk.
+ * Search queries and offsets live only in the open library. The opt-in page index is separate.
  */
 internal object LocalText {
     private val joinHyphen = Regex("""(?<=\p{L})[-‐][ \t]*[\r\n]+\s*(?=\p{L})""")
@@ -106,11 +106,13 @@ internal class DocumentSearch(private val a: MainActivity) {
             var limited = false
             var emptyPage = false
             try {
+                val saved = withContext(Dispatchers.IO) { DocumentQueue.pages(a,source.getString("id")) }
                 do {
                     val id = source.getString("id") + "#" + start
                     val info =
-                        windows.get(id)
-                            ?: PdfFiles.read(a, file, start).also { windows.put(id, it) }
+                        if (saved != null && start<saved.pages.size) PdfInfo(saved.count,
+                            saved.pages.subList(start,minOf(start+8,saved.pages.size)),saved.partial)
+                        else windows.get(id) ?: PdfFiles.read(a, file, start).also { windows.put(id, it) }
                     require(info.pages.isNotEmpty())
                     limited = limited || info.partial || info.count > MAX_PAGES
                     val found =

@@ -89,6 +89,13 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private var progress: TextView? = null
+    private var copying = false
+    internal fun importing(value: Boolean) {
+        copying = value
+        progress?.isVisible = value
+    }
+
     internal fun updateDock() = dock?.update()
 
     private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
@@ -158,7 +165,11 @@ class MainActivity : ComponentActivity() {
             if (pkg.firstInstallTime != pkg.lastUpdateTime || store.records().isNotEmpty() || Vault(this).read() != null)
                 finishWelcome()
         }
-        if (savedInstanceState == null) Reminders.resume(this, store)
+        if (savedInstanceState == null) {
+            Reminders.resume(this, store)
+            DocumentQueue.reconcile(this)
+            inbox.recover()
+        }
         store.purgeUnusedMedia()
         val lightBars =
             WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
@@ -229,6 +240,7 @@ class MainActivity : ComponentActivity() {
         if (renderedZone != ZoneId.systemDefault() || renderedDay != LocalDate.now()) render()
         assistant.resumeRecordingDraft()
         visitNote.resume()
+        documentState.batch?.let { labs.received(it) }
     }
 
     override fun onStop() {
@@ -579,6 +591,12 @@ class MainActivity : ComponentActivity() {
                     marginEnd = dp(12)
                 },
             )
+        }
+        progress = text(words("Сохраняю файл на телефоне…","Saving file on this device…"),15f,Paper.pine).apply {
+            setPadding(dp(20),dp(6),dp(20),dp(6))
+            isVisible = copying
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            root.addView(this)
         }
         root.addView(controls)
         val offset = offsets[page]
@@ -1459,8 +1477,8 @@ class MainActivity : ComponentActivity() {
         })
         if (connected) {
             assistant.voiceSettings(local)
-            local.addView(action(words("Разбор документов", "Document review")) { labs.automaticSettings() })
         }
+        local.addView(action(words("Разбор документов", "Document review")) { labs.automaticSettings() })
         local.addView(action(words("Память и сводки", "Memory and summaries"), R.drawable.ic_book) { assistant.preferences() })
         rule(local)
         local.addView(heading(words("Мои приоритеты", "My priorities"), 24f))
@@ -1545,6 +1563,8 @@ class MainActivity : ComponentActivity() {
                         .setNegativeButton(getString(R.string.ui_cancel), null)
                         .setPositiveButton(getString(R.string.ui_delete_everything)) { _, _ ->
                             documentState.clearReview()
+                            inbox.invalidate()
+                            importing(false)
                             assistant.erase()
                             visitNote.clear()
                             store.clear()
@@ -1628,6 +1648,7 @@ class MainActivity : ComponentActivity() {
                 .setPositiveButton(words("Проверить и сохранить", "Verify and save"), null)
         if (saved)
             builder.setNeutralButton(getString(R.string.ui_remove_key)) { _, _ ->
+                DocumentQueue.revoke(this)
                 Vault(this).clear()
                 getSharedPreferences("assistant", 0)
                     .edit()
@@ -1672,7 +1693,11 @@ class MainActivity : ComponentActivity() {
                     try {
                         withContext(Dispatchers.IO) { Cloud.verify(value) }
                         if (!d.isShowing) return@launch
+                        DocumentQueue.revoke(this@MainActivity)
                         Vault(this@MainActivity).save(value)
+                        val options = getSharedPreferences("assistant",0)
+                        if (!options.contains("documentMode") && !options.contains("documentOrigins"))
+                            options.edit().putString("documentMode",DocumentQueue.AUTO).apply()
                         if (saved)
                             getSharedPreferences("assistant", 0)
                                 .edit()

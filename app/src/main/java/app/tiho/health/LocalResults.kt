@@ -9,7 +9,7 @@ import org.json.JSONObject
 internal object LocalResults {
     private val measured =
         Regex(
-            """(?iu)\bдата\s+(?:исследования|анализа|измерения|взятия(?:\s+(?:материала|биоматериала|крови))?|выполнения(?:\s+исследования)?)\s*[:–-]?\s*(\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}\.\d{4})\b"""
+            """(?iu)\b(?:(?:sample|collection|test)\s+date|date\s+(?:collected|tested)|дата\s+(?:исследования|анализа|измерения|взятия(?:\s+(?:материала|биоматериала|крови))?|выполнения(?:\s+исследования)?))\s*[:–-]?\s*(\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}\.\d{4})\b"""
         )
     private val ruDate =
         DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(ResolverStyle.STRICT)

@@ -22,7 +22,23 @@ internal class DocumentInbox(private val a: MainActivity) {
         val origin: String?,
     )
 
-    private val lock = Mutex()
+    private companion object {
+        // A grant is transient. Finish the bounded private copy while it is valid even if the
+        // foreground activity folds or stops. Decoding is separately restartable in WorkManager.
+        val lock = Mutex()
+        val copies = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        var epoch = 0L
+    }
+    fun invalidate() { epoch++ }
+    private val copyState get() = a.getSharedPreferences("documentCopies",0)
+    fun recover() {
+        val active = copyState.getBoolean("active",false)
+        if (active && !lock.isLocked) {
+            copyState.edit().remove("active").apply()
+            a.toast(a.words("Копирование прервано. Проверьте документы и поделитесь файлом снова.",
+                "Copy interrupted. Check Documents and share again if needed."))
+        }
+    }
     private val sources
         get() = File(a.filesDir, "sources").apply { mkdirs() }
 
@@ -71,7 +87,7 @@ internal class DocumentInbox(private val a: MainActivity) {
                         .getOrDefault(false)
             }
         if (allowed.isEmpty()) {
-            a.toast("Не удалось получить файл. Поделитесь самим PDF или фото, а не ссылкой.")
+            a.toast(a.getString(R.string.ui_no_file_received_share_the_pdf))
             return
         }
         // A sender-supplied name, referrer or MIME type is never an identity.
@@ -100,39 +116,57 @@ internal class DocumentInbox(private val a: MainActivity) {
 
     fun importFiles(uris: List<Uri>, origin: String? = "picker", denied: Int = 0) {
         if (uris.isEmpty()) return
-        a.runJob("Сохраняем документы на телефоне…") {
+        val started = epoch
+        a.importing(true)
+        copies.launch {
             val result =
                 lock.withLock {
+                    if (started != epoch) return@launch
+                    copyState.edit().putBoolean("active",true).apply()
                     val known = a.store.records().filter { it.optString("kind") == "labSource" }
                     val rows = mutableListOf<JSONObject>()
                     val repeats = mutableListOf<JSONObject>()
                     val errors = mutableListOf<String>()
                     if (uris.size > 12)
                         errors +=
-                            "За раз можно добавить до 12 файлов. Остальные отправьте отдельно."
-                    if (denied > 0) errors += "Нет доступа к части вложений"
+                            a.getString(R.string.ui_add_up_to_12_files_at)
+                    if (denied > 0) errors += a.getString(R.string.ui_cannot_access_some_attachments)
                     for (uri in uris.take(12)) {
                         try {
                             val original = withContext(Dispatchers.IO) { copy(uri, known + rows) }
+                            if (epoch != started) {
+                                if (!original.has("id")) File(sources,original.getString("photo")).delete()
+                                return@launch
+                            }
                             if (original.has("id")) {
                                 if (rows.none { it.optString("id") == original.optString("id") })
                                     repeats.add(original)
                             } else {
+                                original.put("originLabel",when(origin) {
+                                    "picker" -> a.words("Файлы","Files")
+                                    null -> "Android Share"
+                                    else -> "Android Share · " + origin.substringBefore('@')
+                                })
                                 a.store.put(original)
                                 rows.add(original)
+                                DocumentQueue.onImport(a, original.getString("id"),origin,uris.size == 1 && denied == 0)
                             }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Rejected) {
                             errors.add(e.message.orEmpty())
                         } catch (_: Exception) {
-                            errors.add("Не удалось прочитать вложение")
+                            errors.add(a.getString(R.string.ui_could_not_read_the_attachment))
                         }
                     }
+                    copyState.edit().remove("active").apply()
                     Batch(rows, repeats.distinctBy { it.getString("id") }, errors, origin)
                 }
-            a.refresh()
-            a.labs.received(result)
+            if (!a.isDestroyed && !a.isFinishing) {
+                a.importing(false)
+                if (a.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) a.labs.received(result)
+                else a.documentState.batch = result
+            }
         }
     }
 
@@ -145,24 +179,24 @@ internal class DocumentInbox(private val a: MainActivity) {
         while (true) {
             val n = input.read(buffer)
             if (n < 0) break
-            if (n == 0) throw Rejected("Файл не читается")
+            if (n == 0) throw Rejected(a.getString(R.string.ui_unreadable_file))
             total += n
-            if (total > 25_000_000L) throw Rejected("Файл больше 25 МБ")
+            if (total > 25_000_000L) throw Rejected(a.getString(R.string.ui_file_exceeds_25_mb))
             digest.update(buffer, 0, n)
             output?.write(buffer, 0, n)
         }
-        if (total == 0L) throw Rejected("Пустой файл")
+        if (total == 0L) throw Rejected(a.getString(R.string.ui_empty_file))
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun copy(uri: Uri, known: List<JSONObject>): JSONObject {
-        if (!valid(uri)) throw Rejected("Нет доступа к файлу")
+        if (!valid(uri)) throw Rejected(a.getString(R.string.ui_no_access_to_file))
         val tmp = File.createTempFile("inbox-", ".part", a.cacheDir)
         try {
             val digest =
                 resolver.openInputStream(uri)?.use { input ->
                     tmp.outputStream().use { hash(input, it) }
-                } ?: throw Rejected("Вложение недоступно")
+                } ?: throw Rejected(a.getString(R.string.ui_attachment_unavailable))
             val header = tmp.inputStream().use { it.readNBytes(16) }
             fun starts(vararg bytes: Int) =
                 bytes.indices.all { i -> i < header.size && header[i].toInt() and 255 == bytes[i] }
@@ -174,7 +208,7 @@ internal class DocumentInbox(private val a: MainActivity) {
                     starts(137, 80, 78, 71, 13, 10, 26, 10) -> "image/png" to "png"
                     ascii.startsWith("RIFF") && ascii.drop(8).startsWith("WEBP") ->
                         "image/webp" to "webp"
-                    else -> throw Rejected("Поддерживаются PDF, JPEG, PNG и WebP")
+                    else -> throw Rejected(a.getString(R.string.ui_supported_files_are_pdf_jpeg_png))
                 }
             known
                 .firstOrNull { row ->
@@ -200,7 +234,7 @@ internal class DocumentInbox(private val a: MainActivity) {
                     .replace(Regex("[\\p{Cc}\\p{Cf}]"), "")
                     .trim()
                     .take(100)
-                    .ifBlank { if (ext == "pdf") "Документ PDF" else "Фотография документа" }
+                    .ifBlank { if (ext == "pdf") a.getString(R.string.ui_pdf_document) else a.getString(R.string.ui_document_photo) }
             val destination = File(sources, "${UUID.randomUUID()}.$ext")
             check(tmp.renameTo(destination))
             return JSONObject()
@@ -209,7 +243,7 @@ internal class DocumentInbox(private val a: MainActivity) {
                 .put("photo", destination.name)
                 .put("mime", mime)
                 .put("sha256", digest)
-                .put("source", "Оригинал на телефоне")
+                .put("source", a.getString(R.string.ui_original_on_this_device))
                 .put("dateKnown", false)
                 .put("userEdited", true)
         } finally {

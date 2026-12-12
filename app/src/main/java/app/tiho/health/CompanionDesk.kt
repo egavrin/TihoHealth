@@ -738,6 +738,7 @@ class CompanionDesk(private val a: MainActivity) {
 
     internal fun focusDocument(id: String, edit: Boolean = false) {
         if (a.store.records().none { it.optString("id") == id && it.optString("kind") == "labSource" }) return
+        captureReview.clear()
         prefs.edit { putString("documentContext", id) }
         lastPlan = null
         lastMessage = null
@@ -755,7 +756,7 @@ class CompanionDesk(private val a: MainActivity) {
         if (inCommit || recorder != null || transcription != null ||
             (raw.isBlank() && !hasVoiceDraft()) || value != state.read(false, "draft")) return
         activeMode = false
-        val doc = documentContext()
+        val doc = documentContext().takeIf { isOpen() }
         val clip = state.audio(false)
         val spoken = clip.isFile
         val request = if (doc == null) LocalIntake.read(raw, reflecting = reflecting) else null
@@ -836,8 +837,7 @@ class CompanionDesk(private val a: MainActivity) {
                 if (doc != null) prefs.edit { putString("documentContext",doc.getString("id")) }
                 open(false)
                 if (question && request == null && saved != null) {
-                    if (doc != null) answerDocument(doc, saved)
-                    else Vault(a).read()?.let { answerMessage(saved, it) }
+                    if (doc == null) Vault(a).read()?.let { answerMessage(saved, it) }
                 }
             }
         } catch (_: Exception) {
@@ -879,10 +879,6 @@ class CompanionDesk(private val a: MainActivity) {
         }
         pendingAnswer?.start()
         redrawConversation()
-    }
-
-    private fun answerDocument(doc: JSONObject, row: JSONObject) {
-        a.labs.show(query = row.getString("originalText").trimEnd('?'))
     }
 
     private fun categoryFor(raw: String): String? {
@@ -941,9 +937,13 @@ class CompanionDesk(private val a: MainActivity) {
             })
         }
         if (clip.isFile) {
-            audioTools(left, false)
-            if (prefs.getBoolean("chat.transcribed", false))
-                left.addView(text(words("Можно исправить текст до отправки.", "Edit the transcript before sending."),15f,Paper.muted))
+            left.addView(heading(words("Голосовая заметка","Voice note"),25f))
+            left.addView(audioPreview())
+            draft.showTranscript(left) { sheet.dismiss() }
+            left.addView(text(if (prefs.getBoolean("chat.transcribed", false))
+                words("Можно исправить текст. Звук сохранится вместе с ним.", "Edit the transcript if needed. Your audio stays with the text.")
+                else words("Можно отправить только запись.", "You can send just the recording."),15f,Paper.muted))
+            audioTools(side, false, controlsOnly=true)
         } else if (currentDoc == null && (shown != null || transient != null)) {
             val date = shown?.optString("sentAt")?.let { iso ->
                 runCatching { java.time.Instant.parse(iso).atZone(java.time.ZoneId.systemDefault())
@@ -1011,7 +1011,8 @@ class CompanionDesk(private val a: MainActivity) {
             }
         }
         if (currentDoc != null) {
-            documentPanel(currentDoc, left, side)
+            draft.editor.hint = words("Вопрос или заметка к файлу","Ask or add a note")
+            DocumentPanel(a,currentDoc).render(left,side) { sheet.edit(draft.editor) }
         } else if (!clip.isFile && local == null) {
             val older = recent.asReversed().filter { it.optString("id") != shown?.optString("id") }
             if (older.isNotEmpty()) {
@@ -1064,11 +1065,6 @@ class CompanionDesk(private val a: MainActivity) {
         focusInput = false
     }
 
-    private fun documentPanel(doc: JSONObject, left: LinearLayout, right: LinearLayout) = with(a) {
-        left.addView(heading(doc.optString("title"),24f))
-        right.addView(action(getString(R.string.open_original),R.drawable.ic_paper) { labs.preview(doc) })
-    }
-
     private fun categoryButton(row: JSONObject) = with(a) {
         val kinds = listOf("journal", "sleep","food","movement","care")
         val labels = arrayOf(words("Заметка","Note"),words("Сон","Sleep"),words("Еда","Food"),words("Движение","Movement"),getString(R.string.care))
@@ -1107,6 +1103,7 @@ class CompanionDesk(private val a: MainActivity) {
                 if (active === next) {
                     cancelTranscription()
                     if (recorder != null) endRecording()
+                    if (!a.isChangingConfigurations) prefs.edit { remove("documentContext") }
                     if (captureReview.sourceId != null && !a.isChangingConfigurations) captureReview.clear()
                     if (!activeMode && captureReview.active && !hasVoiceDraft()) {
                         val plan = captureReview.plan(state.read(false, "draft"))
@@ -1307,7 +1304,7 @@ class CompanionDesk(private val a: MainActivity) {
                         state.draft(food, next)
                         prefs.edit { putBoolean(transcribedKey, true).remove(skipKey) }
                         if (!food) captureReview.clear()
-                        notice = a.words("Проверьте текст. Запись осталась на телефоне.", "Review the text. The recording is still on your device.")
+                        if (food) notice = a.words("Проверьте текст. Запись осталась на телефоне.", "Review the text. The recording is still on your device.")
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -1522,10 +1519,12 @@ class CompanionDesk(private val a: MainActivity) {
                 }
         }
 
-    private fun audioTools(c: LinearLayout, food: Boolean) =
+    private fun audioTools(c: LinearLayout, food: Boolean, controlsOnly: Boolean = false) =
         with(a) {
-            c.addView(eyebrow(a.getString(R.string.ui_voice_draft)))
-            c.addView(audioPreview())
+            if (!controlsOnly) {
+                c.addView(eyebrow(a.getString(R.string.ui_voice_draft)))
+                c.addView(audioPreview())
+            }
             val controls = column()
             fun regular() {
                 controls.removeAllViews()
@@ -1615,6 +1614,9 @@ class CompanionDesk(private val a: MainActivity) {
     internal fun revisit(row: JSONObject) {
         prefs.edit { remove("documentContext") }
         captureReview.clear()
+        val source = row.optString("sourceId")
+        if (source.isNotBlank() && a.store.records().any { it.optString("id")==source && it.optString("kind")=="labSource" })
+            prefs.edit { putString("documentContext",source) }
         lastMessage = row.getString("id")
         lastPlan = null
         temporaryTurn = null

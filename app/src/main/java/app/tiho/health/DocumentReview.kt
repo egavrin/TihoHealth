@@ -19,7 +19,7 @@ internal class DocumentState : androidx.lifecycle.ViewModel() {
 
     fun restore(a: MainActivity) {
         if (rows.isNotEmpty()) DocumentReview(a).show(rows, messages)
-        else batch?.let { a.labs.received(it.copy(origin = null)) }
+
     }
 }
 
@@ -34,14 +34,14 @@ internal class DocumentReview(private val a: MainActivity) {
         val note
             get() = data.optBoolean("documentNote")
 
-        private fun day() = data.optString("resultDate").ifBlank { "Без даты" }
+        private fun day() = data.optString("resultDate").ifBlank { localText("Без даты", "No date") }
 
         fun label(): String =
             when {
-                !include -> "Пропустить · ${data.optString("title")}"
+                !include -> localText("Пропустить · ${data.optString("title")}", "Skip · ${data.optString("title")}")
                 note -> "${data.optString("title")}   ✎\n${data.optString("note").take(800)}"
                 else ->
-                    "${data.optString("title")}   ${data.optString("value")} ${data.optString("unit")}   ✎\n${day()} · Реф. ${data.optString("refText").ifBlank { "—" }}"
+                    localText("${data.optString("title")}   ${data.optString("value")} ${data.optString("unit")}   ✎\n${day()} · Реф. ${data.optString("refText").ifBlank { "—" }}", "${data.optString("title")}   ${data.optString("value")} ${data.optString("unit")}   ✎\n${day()} · Ref. ${data.optString("refText").ifBlank { "—" }}")
             }
 
         fun valid() =
@@ -59,7 +59,7 @@ internal class DocumentReview(private val a: MainActivity) {
                 .put("sourceId", doc.getString("id"))
                 .put(
                     "source",
-                    if (ai) "Сверено с документом · AI" else "Сверено с документом · PDF",
+                    if (ai) localText("Сверено с документом · AI", "Checked against original · AI") else localText("Сверено с документом · PDF", "Checked against original · PDF"),
                 )
                 .put("dateKnown", !note && data.optString("resultDate").isNotBlank())
                 .put("userEdited", true)
@@ -68,14 +68,14 @@ internal class DocumentReview(private val a: MainActivity) {
     private fun edit(row: Row, update: () -> Unit) {
         val form = a.column().apply { setPadding(a.dp(18), 0, a.dp(18), a.dp(12)) }
         val labels =
-            if (row.note) listOf("title" to "Название", "note" to "Текст заметки")
+            if (row.note) listOf("title" to a.getString(R.string.ui_title), "note" to a.getString(R.string.ui_note_text))
             else
                 listOf(
-                    "title" to "Название",
-                    "value" to "Значение",
-                    "unit" to "Единица",
-                    "refText" to "Референс лаборатории",
-                    "resultDate" to "Дата ГГГГ-ММ-ДД или пусто",
+                    "title" to a.getString(R.string.ui_title),
+                    "value" to a.getString(R.string.ui_value),
+                    "unit" to a.getString(R.string.ui_unit),
+                    "refText" to a.getString(R.string.ui_lab_reference),
+                    "resultDate" to a.getString(R.string.ui_date_yyyy_mm_dd_or_blank),
                 )
         val fields =
             labels.associate { (key, label) ->
@@ -83,11 +83,11 @@ internal class DocumentReview(private val a: MainActivity) {
             }
         val dialog =
             AlertDialog.Builder(a)
-                .setTitle("Сверить с документом")
+                .setTitle(a.getString(R.string.ui_check_against_document))
                 .setView(ScrollView(a).apply { addView(form) })
-                .setPositiveButton("Готово", null)
-                .setNegativeButton("Отмена", null)
-                .setNeutralButton(if (row.include) "Пропустить" else "Вернуть") { _, _ ->
+                .setPositiveButton(a.getString(R.string.ui_done_2), null)
+                .setNegativeButton(a.getString(R.string.ui_cancel), null)
+                .setNeutralButton(if (row.include) a.getString(R.string.ui_skip_2) else a.getString(R.string.ui_restore)) { _, _ ->
                     row.include = !row.include
                     update()
                 }
@@ -96,7 +96,7 @@ internal class DocumentReview(private val a: MainActivity) {
             val copy = JSONObject(row.data.toString())
             fields.forEach { (k, box) -> copy.put(k, box.text.toString().trim()) }
             if (!row.copy(data = copy).valid()) {
-                a.toast("Проверьте название, значение и дату")
+                a.toast(a.getString(R.string.ui_check_title_value_and_date))
                 return@setOnClickListener
             }
             fields.keys.forEach { row.data.put(it, copy.getString(it)) }
@@ -113,19 +113,19 @@ internal class DocumentReview(private val a: MainActivity) {
         val fromAi = rows.any { it.ai }
         form.addView(
             a.text(
-                if (fromAi) "Сверьте с оригиналом. Для правки нажмите на строку."
+                if (fromAi) a.getString(R.string.ui_check_the_original_tap_a_row)
                 else
-                    "Прочитано на телефоне без отправки в сеть. Проверьте, все ли строки на месте. Нажмите на строку для правки.",
+                    a.getString(R.string.ui_read_locally_check_for_missing_rows),
                 14f,
             )
         )
         messages.forEach { form.addView(a.text(it, 14f, bold = true)) }
         val dialog =
             AlertDialog.Builder(a)
-                .setTitle(if (fromAi) "Проверьте черновик AI" else "Показатели из PDF")
+                .setTitle(if (fromAi) a.getString(R.string.ui_check_ai_draft) else a.getString(R.string.ui_readings_from_pdf))
                 .setView(ScrollView(a).apply { addView(form) })
-                .setNegativeButton("Отмена", null)
-                .setPositiveButton("Сохранить проверенное", null)
+                .setNegativeButton(a.getString(R.string.ui_cancel), null)
+                .setPositiveButton(a.getString(R.string.ui_save_checked_results), null)
                 .create()
         dialog.setOnDismissListener {
             if (!a.isChangingConfigurations && !a.isDestroyed && a.documentState.rows === rows)
@@ -136,8 +136,8 @@ internal class DocumentReview(private val a: MainActivity) {
             val source = group.first().doc
             form.addView(
                 a.button(
-                    if (sources.size == 1) "Сверить с оригиналом"
-                    else "Открыть · ${source.getString("title")}"
+                    if (sources.size == 1) a.getString(R.string.ui_compare_with_original)
+                    else a.words("Открыть · ${source.getString("title")}", "Open · ${source.getString("title")}")
                 ) {
                     a.labs.preview(
                         source,
@@ -156,7 +156,7 @@ internal class DocumentReview(private val a: MainActivity) {
         }
         if (more != null)
             form.addView(
-                a.button("Дополнить с OpenAI") {
+                a.button(a.getString(R.string.ui_add_with_openai)) {
                     dialog.dismiss()
                     more()
                 }
@@ -165,12 +165,12 @@ internal class DocumentReview(private val a: MainActivity) {
         dialog.getButton(-1).setOnClickListener {
             val chosen = rows.filter { it.include }
             if (chosen.isEmpty()) {
-                a.toast("Верните хотя бы одну строку или нажмите «Отмена»")
+                a.toast(a.getString(R.string.ui_restore_a_row_or_tap_cancel))
                 return@setOnClickListener
             }
             val invalid = chosen.firstOrNull { !it.valid() }
             if (invalid != null) {
-                a.toast("Проверьте значение или дату")
+                a.toast(a.getString(R.string.ui_check_value_or_date))
                 edit(invalid) {
                     dialog.dismiss()
                     show(rows, messages, more)
@@ -195,13 +195,13 @@ internal class DocumentReview(private val a: MainActivity) {
             try {
                 if (entries.isNotEmpty()) a.store.appendReviewed(entries)
             } catch (_: Exception) {
-                a.toast("Сохранить не удалось. Проверьте свободное место.")
+                a.toast(a.getString(R.string.ui_could_not_save_check_available_storage))
                 return@setOnClickListener
             }
             dialog.dismiss()
             a.refresh()
             a.toast(
-                if (entries.isEmpty()) "Новых строк нет" else "Сохранено записей · ${entries.size}"
+                if (entries.isEmpty()) a.getString(R.string.ui_no_new_rows) else a.getString(R.string.ui_saved_entries_1_s, entries.size)
             )
             a.labs.show(valuesFirst = true)
         }

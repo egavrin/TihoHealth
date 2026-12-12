@@ -1,6 +1,6 @@
 package app.tiho.health
 
-import android.app.AlertDialog
+import android.app.Dialog
 import android.graphics.Color
 import android.text.*
 import android.text.style.BackgroundColorSpan
@@ -33,37 +33,41 @@ internal class DocumentLibrary(
             .records()
             .filter { it.optString("kind") == "lab" || it.optBoolean("documentNote") }
             .groupBy { it.optString("sourceId") }
-    private val pdfs = files.filter { it.optString("mime") == "application/pdf" }
+    private val searchable get() = files.filter {
+        it.optString("mime") == "application/pdf" ||
+            DocumentQueue.phase(a,it.optString("id")) in setOf(ReviewPhase.READY,ReviewPhase.PARTIAL)
+    }
     private val view = ListView(a)
     private val list = Rows()
     private val status = a.text("", 13f, muted)
     private val tabs = a.row()
     private val add = a.button("") { if (showFiles) addFile() else addMarker() }
-    private val archive = a.button("Документы") { select(true) }
-    private val measures = a.button("Показатели") { select(false) }
+    private val archive = a.button(a.getString(R.string.ui_documents)) { select(true) }
+    private val measures = a.button(a.getString(R.string.ui_readings_3)) { select(false) }
     private var showFiles = true
     private var job: Job? = null
     private var terms = emptyList<String>()
-    private val docs =
+    private val docs get() =
         files.map { r ->
             val mime =
                 when (r.optString("mime")) {
                     "application/pdf" -> "PDF"
                     "image/png" -> "PNG"
                     "image/webp" -> "WebP"
-                    else -> "Фото"
+                    else -> a.getString(R.string.ui_photo)
                 }
             val related = linked[r.getString("id")].orEmpty()
             val summary =
                 related.take(3).joinToString("  ·  ") { it.optString("title") } +
                     if (related.size > 3) "  +" + (related.size - 3) else ""
-            val name = r.optString("title").ifBlank { "Документ" }
+            val name = r.optString("title").ifBlank { a.getString(R.string.ui_document) }
             Item(
                 r,
-                "$mime   ·   Добавлен " + a.dateLabel(r.optString("date")),
+                a.getString(R.string.ui_1_s_added, mime) + a.dateLabel(r.optString("date")),
                 name,
-                summary,
-                index = listOf(name, mime, r.optString("date")).joinToString(" "),
+                listOf(DocumentQueue.phase(a,r.getString("id")).label(a),summary).filter { it.isNotBlank() }.joinToString(" · "),
+                index = listOf(name, mime, r.optString("date"), a.dateLabel(r.optString("date")),
+                    r.optString("source"), r.optString("originLabel"),summary).joinToString(" "),
             )
         }
     private val values =
@@ -77,9 +81,9 @@ internal class DocumentLibrary(
             val extra = r.optString("refText").trim()
             Item(
                 r,
-                if (date.isBlank()) "Дата не указана" else a.dateLabel(date),
+                if (date.isBlank()) a.getString(R.string.ui_date_unknown) else a.dateLabel(date),
                 "$name · $amount",
-                if (extra.isBlank()) "" else "Референс · $extra",
+                if (extra.isBlank()) "" else a.getString(R.string.ui_reference_1_s, extra),
                 index = markerLabel(r) + " " + extra,
             )
         }
@@ -92,7 +96,7 @@ internal class DocumentLibrary(
                     val title = row.optString("title")
                     Item(
                         doc,
-                        "Заметка к документу · " + doc.optString("title"),
+                        a.getString(R.string.ui_document_note) + doc.optString("title"),
                         title,
                         row.optString("note").take(150),
                         index = title + " " + row.optString("note"),
@@ -181,15 +185,15 @@ internal class DocumentLibrary(
         }
         color(archive, showFiles)
         color(measures, !showFiles)
-        add.text = if (showFiles) "＋  Добавить PDF или фото" else "＋  Добавить показатель"
+        add.text = if (showFiles) a.getString(R.string.ui_add_pdf_or_photo_2) else a.getString(R.string.ui_add_a_reading)
         status.text =
             when {
                 showFiles && docs.isEmpty() ->
-                    "Откройте вложение в почте и нажмите «Поделиться» → «Тихо»."
+                    a.getString(R.string.ui_open_an_attachment_in_your_email)
                 !showFiles && values.isEmpty() ->
-                    "Показателей пока нет. Можно добавить их вручную или из документа."
-                showFiles -> "На телефоне · ${docs.size}     Сначала новые"
-                else -> "Показателей · ${values.size}     По дате исследования"
+                    a.getString(R.string.ui_no_readings_yet_add_one_manually)
+                showFiles -> a.getString(R.string.ui_on_this_device_1_s_most, docs.size)
+                else -> a.getString(R.string.ui_readings_1_s_by_test_date, values.size)
             }
         list.submit(if (showFiles) docs else values)
         view.setSelection(0)
@@ -197,7 +201,10 @@ internal class DocumentLibrary(
 
     private fun query(value: String) {
         job?.cancel()
-        val words = LocalText.terms(value)
+        val words = if ('?' in value || value.substringBefore(' ').lowercase() in
+            setOf("найди","покажи","где","какой","find","show","which","what"))
+                DocumentAnswers.terms(value).ifEmpty { LocalText.terms(value) }
+            else LocalText.terms(value)
         terms = words
         tabs.visibility = if (words.isEmpty()) View.VISIBLE else View.GONE
         add.visibility = tabs.visibility
@@ -212,23 +219,23 @@ internal class DocumentLibrary(
         list.submit(local)
         view.setSelection(0)
         val enough = words.sumOf { it.length } >= 2
-        val summary = if (local.isEmpty()) "Нет совпадений" else "Найдено · ${local.size}"
-        if (!enough || pdfs.isEmpty()) {
+        val summary = if (local.isEmpty()) a.getString(R.string.ui_no_matches) else a.getString(R.string.ui_found_1_s, local.size)
+        if (!enough || searchable.isEmpty()) {
             status.text =
-                if (!enough && pdfs.isNotEmpty()) "Для поиска внутри PDF введите ещё один символ"
+                if (!enough && searchable.isNotEmpty()) a.getString(R.string.ui_enter_one_more_character_to_search)
                 else summary
             return
         }
-        status.text = "Ищем на телефоне…"
+        status.text = a.getString(R.string.ui_searching_this_device)
         job =
             a.lifecycleScope.launch {
                 delay(220)
-                search.find(pdfs, words) { state ->
+                search.find(searchable, words) { state ->
                     val pages =
                         state.hits.map { hit ->
                             Item(
                                 hit.record,
-                                "PDF   ·   Страница ${hit.page} из ${hit.pages}",
+                                a.getString(R.string.ui_pdf_page_1_s_of_2, hit.page,hit.pages),
                                 hit.record.optString("title"),
                                 hit.excerpt,
                                 hit.page,
@@ -237,15 +244,15 @@ internal class DocumentLibrary(
                     val total = pages.size + local.size
                     val progress =
                         if (state.checked < state.total)
-                            "Ищем в PDF · ${state.checked} из ${state.total}"
-                        else if (total == 0) "Нет совпадений" else "Найдено · $total"
+                            a.getString(R.string.ui_checking_files_1_s_of_2, state.checked,state.total)
+                        else if (total == 0) a.getString(R.string.ui_no_matches) else a.getString(R.string.ui_found_1_s, total)
                     val coverage =
                         listOfNotNull(
-                            if (state.noText > 0) "без текста · ${state.noText}" else null,
-                            if (state.partial > 0) "частично · ${state.partial}" else null,
-                            if (state.unreadable > 0) "не прочитано · ${state.unreadable}"
+                            if (state.noText > 0) a.getString(R.string.ui_no_text_1_s, state.noText) else null,
+                            if (state.partial > 0) a.getString(R.string.ui_partly_read_1_s, state.partial) else null,
+                            if (state.unreadable > 0) a.getString(R.string.ui_unreadable_1_s, state.unreadable)
                             else null,
-                            if (state.clipped) "первые 80 страниц с совпадениями" else null,
+                            if (state.clipped) a.getString(R.string.ui_first_80_matching_pages) else null,
                         )
                     status.text =
                         progress +
@@ -256,7 +263,7 @@ internal class DocumentLibrary(
             }
     }
 
-    fun show(valuesFirst: Boolean, initial: String): AlertDialog =
+    fun show(valuesFirst: Boolean, initial: String): Dialog =
         with(a) {
             val panel = column().apply { setPadding(dp(18), dp(10), dp(18), dp(4)) }
             val field =
@@ -267,7 +274,7 @@ internal class DocumentLibrary(
             val clear =
                 button("×") {}
                     .apply {
-                        contentDescription = "Очистить поиск"
+                        contentDescription = a.getString(R.string.ui_clear_search)
                         textSize = 20f
                         visibility = View.GONE
                         minWidth = 0
@@ -275,8 +282,8 @@ internal class DocumentLibrary(
                     }
             val entry =
                 EditText(a).apply {
-                    hint = "Показатель, файл или текст PDF"
-                    contentDescription = "Поиск по документам и показателям"
+                    hint = a.getString(R.string.ui_reading_file_or_text)
+                    contentDescription = a.getString(R.string.ui_search_documents_and_results)
                     textSize = 16f
                     setTextColor(Paper.ink)
                     setHintTextColor(muted)
@@ -321,13 +328,16 @@ internal class DocumentLibrary(
             panel.addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
             panel.addView(add)
             select(!valuesFirst && (docs.isNotEmpty() || values.isEmpty()))
-            val dialog =
-                AlertDialog.Builder(a)
-                    .setTitle("Мои анализы")
-                    .setView(panel)
-                    .setNegativeButton("Закрыть", null)
-                    .create()
+            val dialog = reader(getString(R.string.documents), panel)
+            val updates = a.lifecycleScope.launch {
+                var last = DocumentQueue.updates.value
+                DocumentQueue.updates.collect { version ->
+                    if (last != version && entry.text.isBlank() && showFiles) list.submit(docs)
+                    last = version
+                }
+            }
             dialog.setOnDismissListener {
+                updates.cancel()
                 job?.cancel()
                 search.clear()
             }

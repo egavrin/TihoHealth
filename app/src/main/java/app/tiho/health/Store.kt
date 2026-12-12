@@ -300,6 +300,9 @@ class Store private constructor(val context: Context) {
             data = previous
             throw e
         }
+        removed.filter { it.optString("kind") == "labSource" }.forEach {
+            DocumentQueue.stop(context, it.getString("id"), delete=true)
+        }
         removed.filter(Reminders::supported).forEach { Reminders.cancel(context, it) }
         purgeUnusedMedia()
     }
@@ -331,6 +334,7 @@ class Store private constructor(val context: Context) {
     }
 
     fun clear() {
+        DocumentQueue.clear(context)
         records().forEach { Reminders.cancel(context, it) }
         data = JSONObject().put("records", JSONArray())
         save()

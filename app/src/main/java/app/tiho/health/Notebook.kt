@@ -225,3 +225,21 @@ internal class ButtonLine(private val a: MainActivity, private val gap: Int = 4)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 }
+
+/** Full-height, keyboard-aware reading surface for documents and original pages. */
+internal fun MainActivity.reader(title: String, content: View): android.app.Dialog {
+    val page = android.app.Dialog(this, R.style.Tiho)
+    val root = column().apply { setBackgroundColor(Paper.page) }
+    val top = row().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(6),dp(4),dp(16),dp(6))
+        addView(iconAction(getString(R.string.back), R.drawable.ic_return) { page.dismiss() })
+        addView(heading(title,26f),LinearLayout.LayoutParams(0,-2,1f))
+    }
+    root.addView(top)
+    root.addView(content,LinearLayout.LayoutParams(-1,0,1f))
+    applyBars(root)
+    page.setContentView(root)
+    page.setCanceledOnTouchOutside(false)
+    return page
+}

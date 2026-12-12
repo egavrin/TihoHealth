@@ -37,6 +37,7 @@ internal class MessageBar(
         }
     }
     private var binding = false
+    private var reviewingVoice = false
     val editor: EditText = EditText(a).apply {
         hint = a.getString(R.string.write)
         textSize = 16f
@@ -99,7 +100,31 @@ internal class MessageBar(
         send.alpha = if (ready) 1f else .55f
     }
 
+    fun showTranscript(parent: LinearLayout, close: () -> Unit) {
+        reviewingVoice = true
+        removeAllViews()
+        background = null
+        setPadding(0,0,0,0)
+        editor.hint = a.words("Можно добавить текст", "Add text if you like")
+        editor.setPadding(a.dp(15),a.dp(12),a.dp(15),a.dp(12))
+        editor.background = a.surface(Paper.sand,17,Paper.line)
+        editor.textSize = 19f
+        editor.minLines = 3
+        editor.maxLines = 6
+        editor.gravity = Gravity.TOP or Gravity.START
+        parent.addView(editor,LayoutParams(-1,-2))
+        val line = ButtonLine(a)
+        line.addView(a.button(a.words("В черновики","Keep draft"),false,close),LayoutParams(0,-2,1f))
+        line.addView(a.inkButton(a.button(a.getString(R.string.send),true) { send.performClick() },
+            R.drawable.ic_send),LayoutParams(0,-2,1f))
+        addView(line,LayoutParams(-1,-2))
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (reviewingVoice) {
+            super.onMeasure(widthMeasureSpec,heightMeasureSpec)
+            return
+        }
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val large = width < a.dp(328) || resources.configuration.fontScale > 1.32f
         val target = if (large) VERTICAL else HORIZONTAL

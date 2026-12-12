@@ -134,7 +134,7 @@ internal object PdfFiles {
                     else
                         result.completeExceptionally(
                             IllegalArgumentException(
-                                "PDF защищён паролем или не читается. Оригинал сохранён."
+                                c.getString(R.string.ui_password_protected_or_unreadable_pdf_the)
                             )
                         )
                     true
@@ -172,17 +172,17 @@ internal object PdfFiles {
                 }
 
                 override fun onServiceDisconnected(name: ComponentName) {
-                    result.completeExceptionally(IllegalStateException("Не удалось прочитать PDF"))
+                    result.completeExceptionally(IllegalStateException(c.getString(R.string.ui_could_not_read_pdf)))
                 }
             }
         check(
             c.bindService(Intent(c, PdfWorker::class.java), connection, Context.BIND_AUTO_CREATE)
         ) {
-            "Просмотр PDF недоступен"
+            c.getString(R.string.ui_pdf_viewer_unavailable)
         }
         try {
             return withTimeoutOrNull(20000) { result.await() }
-                ?: error("Чтение PDF заняло слишком много времени")
+                ?: error(c.getString(R.string.ui_reading_timed_out))
         } finally {
             c.unbindService(connection)
         }
