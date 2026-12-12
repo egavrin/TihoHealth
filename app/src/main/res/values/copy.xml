@@ -127,7 +127,7 @@
     <string name="ui_clarify">"Clarify"</string>
     <string name="ui_clear">"Clear"</string>
     <string name="ui_clear_amounts">"Clear amounts"</string>
-    <string name="ui_clear_conversation_history">"Clear conversation history"</string>
+    <string name="ui_clear_conversation_history">"Clear archive"</string>
     <string name="ui_clear_draft">"Clear draft"</string>
     <string name="ui_clear_memory">"Clear memory"</string>
     <string name="ui_clear_search">"Clear search"</string>
@@ -191,7 +191,7 @@
     <string name="ui_days_logged_1_s_tap_a">"Days logged · %1$d. Tap a value to check its source."</string>
     <string name="ui_days_with_activity_1_s">"Days with activity · %1$d"</string>
     <string name="ui_delete">"Delete"</string>
-    <string name="ui_delete_all_conversations">"Delete all conversations?"</string>
+    <string name="ui_delete_all_conversations">"Delete archived conversations?"</string>
     <string name="ui_delete_all_data">"Delete all data"</string>
     <string name="ui_delete_current_conversation">"Delete current conversation"</string>
     <string name="ui_delete_entry">"Delete entry"</string>
@@ -226,8 +226,8 @@
     <string name="ui_draft_questions_saved">"Draft questions saved"</string>
     <string name="ui_draft_ready_entries_will_appear_in">"Draft ready. Entries will appear in Timeline after you save."</string>
     <string name="ui_draft_with_openai">"Draft with OpenAI"</string>
-    <string name="ui_earlier_conversations">"Earlier conversations"</string>
-    <string name="ui_earlier_conversations_will_appear_here">"Earlier conversations will appear here."</string>
+    <string name="ui_earlier_conversations">"Message history"</string>
+    <string name="ui_earlier_conversations_will_appear_here">"No archived conversations. Find saved messages in Timeline."</string>
     <string name="ui_edit">"Edit  ›"</string>
     <string name="ui_edit_2">"Edit"</string>
     <string name="ui_edit_amounts">"Edit amounts"</string>
@@ -333,7 +333,7 @@
     <string name="ui_journal_only_no_visit_will_be">"Journal only. No visit will be linked and waiting items stay open."</string>
     <string name="ui_keep_in_journal">"Keep in journal"</string>
     <string name="ui_keep_only_one_meal_for_this">"Keep only one meal for this portion"</string>
-    <string name="ui_keep_recent_conversations">"Keep recent conversations"</string>
+    <string name="ui_keep_recent_conversations">"Keep new messages in Timeline"</string>
     <string name="ui_keep_talking">"Keep talking"</string>
     <string name="ui_keep_the_exact_words_or_record">"Keep the exact words or record a voice note."</string>
     <string name="ui_lab_reference">"Lab reference"</string>
@@ -367,7 +367,7 @@
     <string name="ui_meal_photo_2">"Meal photo"</string>
     <string name="ui_memory_1_s">"memory · %1$d"</string>
     <string name="ui_memory_and_summaries">"Memory and summaries"</string>
-    <string name="ui_memory_drafts_and_older_conversations_stay">"Memory, drafts and older conversations stay on this device, outside your journal export."</string>
+    <string name="ui_memory_drafts_and_older_conversations_stay">"Saved messages are in Timeline and your export. Memory, drafts and the old chat archive stay separate."</string>
     <string name="ui_message_or_transcript_only_without_other">"Message or transcript only, without other turns"</string>
     <string name="ui_message_to_tiho">"Message to Tiho"</string>
     <string name="ui_microphone_off_you_can_continue_typing">"Microphone off. You can continue typing."</string>
@@ -745,7 +745,7 @@
     <string name="ui_unlinked_the_document_stays_in_your">"Unlinked. The document stays in your history."</string>
     <string name="ui_unreadable_1_s">"unreadable · %1$d"</string>
     <string name="ui_unreadable_file">"Unreadable file"</string>
-    <string name="ui_up_to_12_earlier_conversations_on">"Up to 12 earlier conversations on this phone, with 6,000 characters each. Opening one does not send it. Attachments stay in Timeline."</string>
+    <string name="ui_up_to_12_earlier_conversations_on">"When off, typed turns disappear when you leave. Sending audio still saves the recording. Previously saved entries stay in Timeline."</string>
     <string name="ui_uploaded">"Uploaded "</string>
     <string name="ui_use_today_entries_for_answers">"Use Today entries for answers"</string>
     <string name="ui_use_yyyy_mm_dd_for_the">"Use YYYY-MM-DD for the date"</string>

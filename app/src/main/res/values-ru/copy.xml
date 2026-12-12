@@ -127,7 +127,7 @@
     <string name="ui_clarify">"Уточнить"</string>
     <string name="ui_clear">"Очистить"</string>
     <string name="ui_clear_amounts">"Убрать все числа"</string>
-    <string name="ui_clear_conversation_history">"Очистить историю бесед"</string>
+    <string name="ui_clear_conversation_history">"Очистить архив"</string>
     <string name="ui_clear_draft">"Очистить черновик"</string>
     <string name="ui_clear_memory">"Очистить память"</string>
     <string name="ui_clear_search">"Очистить поиск"</string>
@@ -191,7 +191,7 @@
     <string name="ui_days_logged_1_s_tap_a">"Дни с отметками · %1$d. Нажмите на значение, чтобы проверить запись."</string>
     <string name="ui_days_with_activity_1_s">"Дней с занятиями · %1$d"</string>
     <string name="ui_delete">"Удалить"</string>
-    <string name="ui_delete_all_conversations">"Удалить все беседы?"</string>
+    <string name="ui_delete_all_conversations">"Удалить беседы из архива?"</string>
     <string name="ui_delete_all_data">"Удалить все данные"</string>
     <string name="ui_delete_current_conversation">"Удалить текущую беседу"</string>
     <string name="ui_delete_entry">"Удалить запись"</string>
@@ -226,8 +226,8 @@
     <string name="ui_draft_questions_saved">"Черновик вопросов сохранён"</string>
     <string name="ui_draft_ready_entries_will_appear_in">"Черновик готов. Записи появятся в ленте после сохранения."</string>
     <string name="ui_draft_with_openai">"Подготовить черновик в OpenAI"</string>
-    <string name="ui_earlier_conversations">"Беседы"</string>
-    <string name="ui_earlier_conversations_will_appear_here">"Здесь появятся ваши беседы."</string>
+    <string name="ui_earlier_conversations">"История сообщений"</string>
+    <string name="ui_earlier_conversations_will_appear_here">"Архив пуст. Сохранённые сообщения можно найти в ленте."</string>
     <string name="ui_edit">"Изменить  ›"</string>
     <string name="ui_edit_2">"Изменить"</string>
     <string name="ui_edit_amounts">"Исправить значения"</string>
@@ -333,7 +333,7 @@
     <string name="ui_journal_only_no_visit_will_be">"В дневник, без привязки к визиту. Ожидания останутся открытыми."</string>
     <string name="ui_keep_in_journal">"В дневник"</string>
     <string name="ui_keep_only_one_meal_for_this">"Оставьте одно блюдо для этой порции"</string>
-    <string name="ui_keep_recent_conversations">"Оставлять недавние беседы"</string>
+    <string name="ui_keep_recent_conversations">"Сохранять сообщения в ленте"</string>
     <string name="ui_keep_talking">"Продолжить разговор"</string>
     <string name="ui_keep_the_exact_words_or_record">"Сохраните точные слова или оставьте голосовую заметку."</string>
     <string name="ui_lab_reference">"Референс лаборатории"</string>
@@ -367,7 +367,7 @@
     <string name="ui_meal_photo_2">"Фото и еда"</string>
     <string name="ui_memory_1_s">"память · %1$d"</string>
     <string name="ui_memory_and_summaries">"Память и сводки"</string>
-    <string name="ui_memory_drafts_and_older_conversations_stay">"Подсказки, черновики и беседы хранятся на телефоне отдельно от экспорта дневника."</string>
+    <string name="ui_memory_drafts_and_older_conversations_stay">"Сохранённые сообщения попадают в ленту и экспорт. Память, черновики и архив прежних бесед хранятся отдельно."</string>
     <string name="ui_message_or_transcript_only_without_other">"Текст сообщения или расшифровка · без других реплик"</string>
     <string name="ui_message_to_tiho">"Сообщение помощнику"</string>
     <string name="ui_microphone_off_you_can_continue_typing">"Микрофон выключен. Можно продолжить текстом."</string>
@@ -745,7 +745,7 @@
     <string name="ui_unlinked_the_document_stays_in_your">"Связь снята. Документ остался в истории."</string>
     <string name="ui_unreadable_1_s">"не прочитано · %1$d"</string>
     <string name="ui_unreadable_file">"Файл не читается"</string>
-    <string name="ui_up_to_12_earlier_conversations_on">"До 12 бесед на телефоне, до 6000 знаков в каждой. Продолжение открывает текст без отправки. Вложения остаются в ленте."</string>
+    <string name="ui_up_to_12_earlier_conversations_on">"Если выключить, текст исчезнет при выходе. Отправленная голосовая запись сохранится. Прежние записи останутся в ленте."</string>
     <string name="ui_uploaded">"Загружено "</string>
     <string name="ui_use_today_entries_for_answers">"Ответы по разделам «Сегодня»"</string>
     <string name="ui_use_yyyy_mm_dd_for_the">"Дата должна быть в формате ГГГГ-ММ-ДД"</string>

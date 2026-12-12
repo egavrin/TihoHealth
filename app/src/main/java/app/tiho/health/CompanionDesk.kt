@@ -741,7 +741,34 @@ class CompanionDesk(private val a: MainActivity) {
         a.labs.importDocument()
     }
 
+    private fun confirmChangeOfSource(next: String?, proceed: () -> Unit): Boolean {
+        val current = prefs.getString("documentContext",null) ?: return false
+        if (current == next || !hasTextDraft() && !hasVoiceDraft()) return false
+        AlertDialog.Builder(a)
+            .setTitle(a.words("Оставить черновик у файла?", "Keep the draft with its file?"))
+            .setMessage(a.words("Вопрос связан с «${attachmentTitle()}». Чтобы перенести его, отвяжите этот файл.",
+                "The draft belongs to “${attachmentTitle()}”. You can detach it and take the draft with you."))
+            .setNegativeButton(a.words("К черновику","Keep draft")) { _,_ -> open() }
+            .setPositiveButton(a.words("Отвязать и перейти","Detach and continue")) { _,_ ->
+                prefs.edit { remove("documentContext") }
+                proceed()
+            }.show()
+        return true
+    }
+
+    internal fun attachmentTitle():String? {
+        if (!prefs.contains("documentContext")) return null
+        return documentContext()?.optString("title") ?: a.words("Файл недоступен","File unavailable")
+    }
+
+    internal fun detachDocument() {
+        prefs.edit { remove("documentContext") }
+        temporaryTurn = null
+        if (isOpen()) open() else a.updateDock()
+    }
+
     internal fun focusDocument(id: String, edit: Boolean = false) {
+        if (confirmChangeOfSource(id) { focusDocument(id,edit) }) return
         if (a.store.records().none { it.optString("id") == id && it.optString("kind") == "labSource" }) return
         captureReview.clear()
         prefs.edit { putString("documentContext", id) }
@@ -758,11 +785,11 @@ class CompanionDesk(private val a: MainActivity) {
     }
 
     // Text without the switch is always local, including a question after a 0.10 upgrade.
-    internal fun questionScope(value: String, inConversation: Boolean): String? {
+    internal fun questionScope(value: String): String? {
         val raw = value.trim()
         if (!raw.endsWith('?') || raw.length > 8000 || reflecting || !Vault(a).configured() ||
             !prefs.getBoolean("keepChats",true) ||
-            (inConversation && prefs.contains("documentContext")) ||
+            prefs.contains("documentContext") ||
             LocalIntake.read(raw) != null || LocalSkill.memoryText(raw) != null ||
             LocalSkill.documentQuery(raw) != null || LocalSkill.match(raw) != null) return null
         return if (memory.include && memoryEnabled)
@@ -779,7 +806,11 @@ class CompanionDesk(private val a: MainActivity) {
         if (inCommit || recorder != null || transcription != null ||
             (raw.isBlank() && !hasVoiceDraft()) || value != state.read(false, "draft")) return
         activeMode = false
-        val doc = documentContext().takeIf { isOpen() }
+        val doc = documentContext()
+        if (doc == null && prefs.contains("documentContext")) {
+            a.toast(a.words("Сначала отвяжите недоступный файл.","Remove the unavailable file first."))
+            return
+        }
         val clip = state.audio(false)
         val spoken = clip.isFile
         val request = if (doc == null) LocalIntake.read(raw, reflecting = reflecting) else null
@@ -1095,14 +1126,7 @@ class CompanionDesk(private val a: MainActivity) {
             side.addView(action(words("Выбрать данные для OpenAI", "Choose context for OpenAI"),R.drawable.ic_plus) { confirm(false) })
         }
         if (!clip.isFile) currentReceipt()?.let { bottom.addView(it) }
-        if (currentDoc != null) {
-            bottom.addView(inkButton(button(currentDoc.optString("title").take(48)) {
-                prefs.edit { remove("documentContext") }
-                open()
-            },R.drawable.ic_paper,R.drawable.ic_close).apply {
-                contentDescription = words("Отвязать документ от вопроса","Remove document from question")
-            })
-        }
+        bottom.addView(draft.linkedFile,LinearLayout.LayoutParams(-1,-2))
         bottom.addView(draft.questionChoice,LinearLayout.LayoutParams(-1,-2))
         bottom.addView(draft,LinearLayout.LayoutParams(-1,-2))
         sheet.display(getString(R.string.diary),AdaptiveColumns(a,left,side,divided=true),::skills,bottom)
@@ -1148,7 +1172,8 @@ class CompanionDesk(private val a: MainActivity) {
                 if (active === next) {
                     cancelTranscription()
                     if (recorder != null) endRecording()
-                    if (!a.isChangingConfigurations) prefs.edit { remove("documentContext") }
+                    if (!a.isChangingConfigurations && !hasTextDraft() && !hasVoiceDraft())
+                        prefs.edit { remove("documentContext") }
                     if (captureReview.sourceId != null && !a.isChangingConfigurations) captureReview.clear()
                     if (!activeMode && captureReview.active && !hasVoiceDraft()) {
                         val plan = captureReview.plan(state.read(false, "draft"))
@@ -1657,11 +1682,12 @@ class CompanionDesk(private val a: MainActivity) {
     }
 
     internal fun revisit(row: JSONObject) {
-        prefs.edit { remove("documentContext") }
+        val source = row.optString("sourceId").takeIf { id ->
+            id.isNotBlank() && a.store.records().any { it.optString("id")==id && it.optString("kind")=="labSource" }
+        }
+        if (confirmChangeOfSource(source) { revisit(row) }) return
         captureReview.clear()
-        val source = row.optString("sourceId")
-        if (source.isNotBlank() && a.store.records().any { it.optString("id")==source && it.optString("kind")=="labSource" })
-            prefs.edit { putString("documentContext",source) }
+        prefs.edit { putString("documentContext",source) }
         lastMessage = row.getString("id")
         lastPlan = null
         temporaryTurn = null

@@ -122,6 +122,13 @@ class Emulator:
                 self.tap(("Ask another question", "Задать ещё вопрос"))
             self.shell("input", "text", question.replace(" ", "%s"))
             self.find(question)
+            if i == 0:
+                self.tap(("Back", "Назад"))
+                self.shell("am", "force-stop", APP)
+                self.launch()
+                self.find(question)
+                self.screenshot("attached-draft", ("Remove document from question · " + name,
+                                                    "Отвязать документ от вопроса · " + name))
             self.tap(("Send", "Отправить"))
             self.find(answer, contains=True)
             if i < 2:

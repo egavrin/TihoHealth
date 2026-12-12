@@ -38,6 +38,13 @@ internal class MessageBar(
             desk.submit(editor.text.toString(), online = approved)
         }
     }
+    val linkedFile = a.inkButton(a.button("") { desk.detachDocument() },
+        R.drawable.ic_paper,R.drawable.ic_close).apply {
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+        visibility = GONE
+    }
+
     val questionChoice = Switch(a).apply {
         visibility = GONE
         minHeight = a.dp(48)
@@ -87,6 +94,12 @@ internal class MessageBar(
     }
 
     fun refresh() {
+        val file = desk.attachmentTitle()
+        linkedFile.apply {
+            visibility = if (file == null) GONE else VISIBLE
+            text = file
+            contentDescription = a.words("Отвязать документ от вопроса","Remove document from question") + " · " + file.orEmpty()
+        }
         val value = desk.draftText()
         if (editor.text.toString() != value) {
             binding = true
@@ -101,7 +114,7 @@ internal class MessageBar(
 
     private fun updateButtons() {
         val audio = desk.hasVoiceDraft()
-        val scope = desk.questionScope(editor.text.toString(),inConversation)
+        val scope = desk.questionScope(editor.text.toString())
         questionChoice.apply {
             if (scope == null) visibility = GONE else {
                 text = scope
