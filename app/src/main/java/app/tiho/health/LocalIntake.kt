@@ -31,6 +31,16 @@ internal data class LocalIntake(
     data class Reminder(val title: String, val date: LocalDate?, val time: LocalTime?)
 
     companion object {
+        // Voice transcripts and keyboard submissions need not end in a question mark.
+        // Used only for local retrieval and summaries. This never authorizes an upload.
+        private val questionStart = Regex(
+            """(?iu)^(?:(?:а|и|подскажи|скажи|пожалуйста|please)[,\s]+)?(?:что|где|когда|сколько|како[йеяму]|какая|какие|какую|какого|каком|как|зачем|почему|чем|найди|покажи|what|which|how|when|where|why|show|find)\b"""
+        )
+        fun asksForInformation(value:String):Boolean {
+            val line=value.trim()
+            return line.endsWith('?') || questionStart.containsMatchIn(line)
+        }
+
         private fun String.clean() =
             lowercase()
                 .replace('ё', 'е')

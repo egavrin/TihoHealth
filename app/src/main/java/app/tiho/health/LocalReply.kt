@@ -211,7 +211,7 @@ internal class LocalReply(
                         )
                     else if (d.changed.isNotEmpty()) {
                         say(a.getString(R.string.ui_there_are_entries_this_week_but))
-                        d.changed.take(2).forEach { r ->
+                        d.recentGroups.keys.take(2).forEach { r ->
                             context.addView(
                                 action("${dateLabel(d.changedDay(r))} · ${r.optString("title")}") {
                                     detail(r)

@@ -33,6 +33,8 @@ internal class DocumentPanel(private val a: MainActivity, private val source: JS
         val message = store.records().lastOrNull {
             it.has("originalText") && it.optString("sourceId")==id
         }
+        val query = message?.optString("originalText").orEmpty()
+        val question = LocalIntake.asksForInformation(query)
         if (message != null) {
             left.addView(text(message.optString("originalText").ifBlank { getString(R.string.saved_audio) },18f).apply {
                 setTextIsSelectable(true)
@@ -62,7 +64,6 @@ internal class DocumentPanel(private val a: MainActivity, private val source: JS
         fun draw(phase: ReviewPhase, pages: DocumentPages?, rows: List<DocumentReview.Row>,
             answer: DocumentAnswers.Answer?) {
             state.text = phase.label(a)
-            val question = message?.optString("originalText")?.trim()?.endsWith('?') == true
             val pageCount = pages?.count ?: 1
             val count = pages?.pages?.count { it.isNotBlank() } ?: 0
             val medium = if (source.optString("mime")=="application/pdf") "PDF" else words("Фото","Photo")
@@ -130,11 +131,10 @@ internal class DocumentPanel(private val a: MainActivity, private val source: JS
                 queue.updates.collectLatest {
                     val next = queue.phase(a,id)
                     if (shown == next && !next.running) return@collectLatest
-                    val query = message?.optString("originalText").orEmpty()
                     val (pages,rows,answer) = withContext(Dispatchers.IO) {
                         val data = queue.pages(a,id)
                         Triple(data, data?.drafts(source).orEmpty(),
-                            if (query.trim().endsWith('?') && data!=null) DocumentAnswers.find(query,data) else null)
+                            if (question && data!=null) DocumentAnswers.find(query,data) else null)
                     }
                     if (header.isAttachedToWindow) {
                         draw(next,pages,rows,answer)

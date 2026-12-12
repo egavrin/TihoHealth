@@ -67,11 +67,14 @@ internal class DailyContext(val records: List<JSONObject>, val today: LocalDate 
     }
     val changed: List<JSONObject> by lazy {
         val sources =
-            records.mapNotNull { it.optString("sourceId").takeIf(String::isNotBlank) }.toSet()
+            records.filterNot { it.has("originalText") }
+                .mapNotNull { it.optString("sourceId").takeIf(String::isNotBlank) }.toSet()
         val metrics = Metric.entries.map { it.key }.toSet()
         records.asReversed().sortedWith(byUpdate).filter { r ->
             val date = changedDay(r)
-            r != lead &&
+            // A saved question belongs in history. It is not evidence for its own answer.
+            val question = r.has("originalText") && LocalIntake.asksForInformation(r.optString("originalText"))
+            !question && r != lead &&
                 !CareLinks.waiting(r) &&
                 r.optString("kind") !in metrics &&
                 r.optString("id") !in sources &&
@@ -86,7 +89,7 @@ internal class DailyContext(val records: List<JSONObject>, val today: LocalDate 
                 .filter { it.optString("kind") == "labSource" }
                 .associateBy { it.getString("id") }
         changed.groupBy { r ->
-            if (r.optString("kind") == "lab") files[r.optString("sourceId")] ?: r else r
+            files[r.optString("sourceId")] ?: r
         }
     }
 
