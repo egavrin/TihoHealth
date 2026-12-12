@@ -37,7 +37,7 @@ internal class CareHistory(private val a: MainActivity) {
     private fun trueDate(r: JSONObject): String =
         if (r.optString("kind") == "lab") r.optString("resultDate")
         else if (r.optString("kind") == "labSource" || r.optString("kind") == "source") ""
-        else r.optString("date")
+        else VisitTime.day(r)
 
     private fun date(r: JSONObject): String =
         trueDate(r)
@@ -52,7 +52,7 @@ internal class CareHistory(private val a: MainActivity) {
                                 )
                             )
                     }
-                    .getOrDefault(it)
+                    .getOrDefault(it) + VisitTime.label(r)
             } ?: "дата события не указана"
 
     private fun name(r: JSONObject): String =
@@ -242,7 +242,7 @@ internal class CareHistory(private val a: MainActivity) {
     fun brief(visit: JSONObject? = null) {
         val records = a.store.records()
         val visitDate =
-            visit?.optString("date")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            visit?.let(VisitTime::day)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         fun recent(r: JSONObject): Boolean {
             val event = runCatching { LocalDate.parse(trueDate(r)) }.getOrNull() ?: return true
             return visitDate == null || !event.isAfter(visitDate)

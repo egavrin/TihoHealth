@@ -19,14 +19,8 @@ internal class TodayOverview(private val a: MainActivity, private val records: L
         compareByDescending<JSONObject> { it.optString("modifiedAt", it.optString("date")) }
     private val visits =
         records.filter { it.optString("kind") == "visit" && it.optString("state") != "done" }
-    private val past =
-        visits
-            .filter { it.optString("date") < today.toString() }
-            .maxByOrNull { it.optString("date") }
-    private val next =
-        visits
-            .filter { it.optString("date") >= today.toString() }
-            .minByOrNull { it.optString("date") }
+    private val past = visits.filter { VisitTime.past(it, today) }.maxByOrNull(VisitTime::sortKey)
+    private val next = visits.filter { !VisitTime.past(it, today) }.minByOrNull(VisitTime::sortKey)
     private val waiting =
         records
             .filter(CareLinks::waiting)
@@ -34,8 +28,7 @@ internal class TodayOverview(private val a: MainActivity, private val records: L
                 compareByDescending<JSONObject> { CareLinks.ids(it).isNotEmpty() }.then(order)
             )
     private val pending = waiting.firstOrNull()
-    private val priorityVisit =
-        next?.takeIf { it.optString("date") <= today.plusDays(1).toString() }
+    private val priorityVisit = next?.takeIf { VisitTime.day(it) <= today.plusDays(1).toString() }
     private val focusesTask = priorityVisit == null && past == null && pending != null
     private val stillWaiting = if (focusesTask) waiting.drop(1) else waiting
 
@@ -50,7 +43,7 @@ internal class TodayOverview(private val a: MainActivity, private val records: L
         fun appointment(visit: JSONObject) =
             Step(
                 "Подготовиться к встрече",
-                "${a.dateLabel(visit.getString("date"))} · ${visit.getString("title")}. Соберите вопросы и результаты в одной заметке.",
+                "${a.recordedDate(visit)} · ${visit.getString("title")}. Соберите вопросы и результаты в одной заметке.",
                 "Заметка к визиту  →",
             ) {
                 a.history.brief(visit)
@@ -59,7 +52,7 @@ internal class TodayOverview(private val a: MainActivity, private val records: L
         if (past != null)
             return Step(
                 "Вернуться к встрече",
-                "${a.dateLabel(past.getString("date"))} · ${past.getString("title")}. Итог ещё не отмечен.",
+                "${a.recordedDate(past)} · ${past.getString("title")}. Итог ещё не отмечен.",
                 "Уточнить итог встречи  →",
             ) {
                 a.detail(past)
@@ -237,8 +230,7 @@ internal class TodayOverview(private val a: MainActivity, private val records: L
                             minimumHeight = dp(48)
                             gravity = Gravity.CENTER_VERTICAL
                             val extra =
-                                if (r.optString("kind") == "visit")
-                                    "Встреча · " + dateLabel(r.optString("date"))
+                                if (r.optString("kind") == "visit") "Встреча · " + recordedDate(r)
                                 else kindLabel(r.optString("kind"))
                             addView(text(r.getString("title"), 15f, ink, true))
                             val caption =
@@ -254,46 +246,13 @@ internal class TodayOverview(private val a: MainActivity, private val records: L
             }
         }
 
-    // A fold or freeform resize can change the available width without recreating the Activity.
-    private class SummaryLayout(
-        private val a: MainActivity,
-        val left: LinearLayout,
-        val right: LinearLayout,
-    ) : LinearLayout(a) {
-        private var expanded: Boolean? = null
-
-        init {
-            gravity = Gravity.TOP
-            addView(left, LayoutParams(-1, -2))
-            if (right.childCount > 0) addView(right, LayoutParams(-1, -2))
-        }
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val both =
-                childCount == 2 &&
-                    MeasureSpec.getSize(widthMeasureSpec) >= a.dp(602) &&
-                    resources.configuration.fontScale <= 1.35f
-            if (expanded != both) {
-                expanded = both
-                orientation = if (both) HORIZONTAL else VERTICAL
-                for (i in 0 until childCount) {
-                    val params = getChildAt(i).layoutParams as LayoutParams
-                    params.width = if (both) 0 else LayoutParams.MATCH_PARENT
-                    params.weight = if (both) 1f else 0f
-                    params.marginStart = if (both && i > 0) a.dp(12) else 0
-                }
-            }
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        }
-    }
-
     fun render(parent: LinearLayout, add: () -> Unit): Boolean =
         with(a) {
             val left = column()
             val right = column()
             mainCard(left, add)
             changes(right)
-            parent.addView(SummaryLayout(a, left, right), LinearLayout.LayoutParams(-1, -2))
+            parent.addView(AdaptiveColumns(a, left, right), LinearLayout.LayoutParams(-1, -2))
             // A second add button is redundant when the main action already creates a note.
             pending != null ||
                 past != null ||

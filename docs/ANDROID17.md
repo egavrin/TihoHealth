@@ -1,3 +1,9 @@
+# Android 16 and 17 verification · 0.8.0
+
+Start from a signed 0.7.0 with fictional calendar entries. Include one timed visit on the 14th, a date-only manual record, declined and cancelled events, hidden and out-of-range sources and a series. Move the first visit to the 16th in the same provider. Verify a single refresh keeps the same local ID, updates its time and replaces its alarm. Run the search again. Confirm no unrelated events, locations or descriptions in the ZIP. Preserve local corrections, individual deletions, completed visits and links. Check a missing event without inferring its cancellation.
+
+Check a manual visit with time, reminder lead, no clock and no reminder. Inspect the receiving calendar intent with a test-only handler. Verify UTC boundaries for the whole-day event, one exact instant for a timed visit, and no personal note. Test arrival, neutral wording and tap destination of a notification. In two time zones compare the displayed day and alarm epoch before and after a zone switch. After force-stop reopen the app. Test a narrow, expanded and folded-back care section. See [calendar sources](SOURCES.md) and [visit times](CARE.md).
+
 # Android 16 and 17 verification · 0.7.0
 
 Upgrade the signed 0.6.0 APK without clearing data. Check a waiting task, its transcript and an existing visit reminder. Share two fictional documents and link just one to a task. Keep the original, the new result and task state distinct. Restart, open both sources, remove the link, attach it again, complete and reopen the task. Delete the attached document and verify the original message and task remain. Check the exported IDs and hashes. See [care history](CARE.md).

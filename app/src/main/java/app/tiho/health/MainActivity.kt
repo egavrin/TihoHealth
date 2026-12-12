@@ -9,7 +9,6 @@ import android.graphics.drawable.GradientDrawable
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.*
-import android.provider.CalendarContract
 import android.text.InputType
 import android.view.*
 import android.widget.*
@@ -152,6 +151,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         page = savedInstanceState?.getInt("page") ?: 0
         store = Store(this)
+        if (savedInstanceState == null) Reminders.resume(this, store)
         store.purgeUnusedMedia()
         val lightBars =
             WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
@@ -180,6 +180,15 @@ class MainActivity : ComponentActivity() {
     private fun handleEntry(incoming: Intent, sender: ComponentCaller) {
         when (incoming.action) {
             "app.tiho.health.WEEK" -> Insights.show(this, 7)
+            Reminders.OPEN_VISIT -> {
+                val id = incoming.getStringExtra("id")
+                val visit =
+                    store.records().find {
+                        it.optString("kind") == "visit" && it.optString("id") == id
+                    }
+                if (visit != null) detail(visit) else toast("Встреча больше не найдена")
+                setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+            }
             Intent.ACTION_SEND,
             Intent.ACTION_SEND_MULTIPLE -> {
                 page = 2
@@ -198,8 +207,12 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    private var renderedZone = ZoneId.systemDefault()
+    private var renderedDay = LocalDate.now()
+
     override fun onResume() {
         super.onResume()
+        if (renderedZone != ZoneId.systemDefault() || renderedDay != LocalDate.now()) render()
         assistant.resumeRecordingDraft()
     }
 
@@ -433,6 +446,8 @@ class MainActivity : ComponentActivity() {
             }
 
     private fun render() {
+        renderedZone = ZoneId.systemDefault()
+        renderedDay = LocalDate.now()
         val root = column().apply { setBackgroundColor(cream) }
         root.setOnApplyWindowInsetsListener { v, i ->
             val bars =
@@ -597,7 +612,7 @@ class MainActivity : ComponentActivity() {
                 .records()
                 .asReversed()
                 .sortedWith(
-                    compareByDescending<JSONObject> { it.optString("date") }
+                    compareByDescending<JSONObject> { VisitTime.day(it) }
                         .thenByDescending { it.optString("modifiedAt") }
                 )
         if (records.isEmpty())
@@ -613,6 +628,7 @@ class MainActivity : ComponentActivity() {
             "lab" ->
                 r.optString("resultDate").takeIf { it.isNotBlank() }?.let { dateLabel(it) }
                     ?: "Дата не указана"
+            "visit" -> dateLabel(VisitTime.day(r)) + VisitTime.label(r)
             "labSource" -> "Загружено " + dateLabel(r.optString("date"))
             else -> dateLabel(r.optString("date"))
         }
@@ -679,7 +695,7 @@ class MainActivity : ComponentActivity() {
             input(
                 form,
                 "Дата · нажмите, чтобы выбрать",
-                existing?.optString("date") ?: LocalDate.now().toString(),
+                existing?.let(VisitTime::day) ?: LocalDate.now().toString(),
             )
         date.apply {
             isFocusable = false
@@ -715,15 +731,8 @@ class MainActivity : ComponentActivity() {
                             InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
                     }
             else null
+        val clock = if (kind == "visit") VisitTimeEditor(this, form, existing) else null
         val note = input(form, "Личная заметка", existing?.optString("note").orEmpty(), true)
-        if (kind == "visit")
-            form.addView(
-                text(
-                    "Напоминание около 09:00 в выбранный день. Android может задержать его. Перенос заменяет старое напоминание.",
-                    12f,
-                    muted,
-                )
-            )
         val dialog =
             AlertDialog.Builder(this)
                 .setTitle(kindLabel(kind))
@@ -797,13 +806,21 @@ class MainActivity : ComponentActivity() {
                     r.put("state", existing?.optString("state", "planned") ?: "planned")
                 if (kind == "result")
                     r.put("state", existing?.optString("state", "waiting") ?: "waiting")
-                store.put(r)
-                dialog.dismiss()
-                render()
-                if (kind == "visit")
-                    askPermission(Manifest.permission.POST_NOTIFICATIONS) {
-                        toast("Напоминания разрешены")
-                    }
+                fun saveEntry() {
+                    store.put(r)
+                    dialog.dismiss()
+                    render()
+                    if (
+                        kind == "visit" &&
+                            VisitTime.reminder(r)?.isAfter(Instant.now()) == true &&
+                            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                                android.content.pm.PackageManager.PERMISSION_GRANTED
+                    )
+                        askPermission(Manifest.permission.POST_NOTIFICATIONS) {
+                            toast("Напоминания разрешены")
+                        }
+                }
+                if (clock != null) clock.apply(r, ::saveEntry) else saveEntry()
             }
         }
         dialog.show()
@@ -815,13 +832,51 @@ class MainActivity : ComponentActivity() {
                 ?: return toast("Эта запись уже удалена")
         if (r.optString("kind") in setOf("lab", "labSource")) return labs.detail(r)
         val content = column().apply { setPadding(dp(20), dp(8), dp(20), dp(20)) }
-        content.addView(
-            text(
-                "${kindLabel(r.optString("kind"))} · ${dateLabel(r.optString("date"))}",
-                13f,
-                muted,
-            )
-        )
+        content.addView(text("${kindLabel(r.optString("kind"))} · ${recordedDate(r)}", 13f, muted))
+        if (r.optString("kind") == "visit") {
+            content.addView(text(VisitTime.description(r), 14f, teal, true))
+            val notifications = getSystemService(NotificationManager::class.java)
+            if (
+                VisitTime.reminder(r)?.isAfter(Instant.now()) == true &&
+                    (!notifications.areNotificationsEnabled() ||
+                        notifications.getNotificationChannel("care")?.importance ==
+                            NotificationManager.IMPORTANCE_NONE)
+            ) {
+                content.addView(
+                    button("Уведомления выключены · настроить") {
+                        val channel = notifications.getNotificationChannel("care")
+                        val action =
+                            if (channel != null && notifications.areNotificationsEnabled())
+                                android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
+                            else android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                        try {
+                            startActivity(
+                                Intent(action)
+                                    .putExtra(
+                                        android.provider.Settings.EXTRA_APP_PACKAGE,
+                                        packageName,
+                                    )
+                                    .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, "care")
+                            )
+                        } catch (_: ActivityNotFoundException) {
+                            toast("Откройте настройки уведомлений для Тихо")
+                        }
+                    }
+                )
+            }
+        }
+        if (r.has("visitId")) {
+            store
+                .records()
+                .find { it.optString("id") == r.optString("visitId") }
+                ?.let {
+                    val schedule =
+                        if (it.optString("state") == "done") "Визит завершён"
+                        else "Встреча в дневнике"
+                    content.addView(text("$schedule · ${recordedDate(it)}", 14f, teal, true))
+                    content.addView(text("Текст на момент сохранения", 12f, muted))
+                }
+        }
         content.addView(text(visibleNote(r).ifBlank { "Без заметки" }, 17f))
         content.addView(text("Источник: ${r.optString("source","Ручная запись")}", 12f, muted))
         if (r.has("state")) content.addView(text(stateLabel(r.optString("state")), 14f, teal, true))
@@ -944,10 +999,14 @@ class MainActivity : ComponentActivity() {
         if (r.optString("kind") in listOf("task", "result", "visit"))
             content.addView(
                 button(
-                    if (r.optString("state") == "done") "Вернуть в ожидание"
-                    else "Отметить завершённым"
+                    when {
+                        r.optString("state") != "done" -> "Отметить завершённым"
+                        r.optString("kind") == "visit" -> "Вернуть в план"
+                        else -> "Вернуть в ожидание"
+                    }
                 ) {
-                    r.put("state", if (r.optString("state") == "done") "waiting" else "done")
+                    val reopened = if (r.optString("kind") == "visit") "planned" else "waiting"
+                    r.put("state", if (r.optString("state") == "done") reopened else "done")
                     store.put(r)
                     d.dismiss()
                     render()
@@ -971,19 +1030,7 @@ class MainActivity : ComponentActivity() {
             content.addView(
                 button("Передать в календарь") {
                     try {
-                        startActivity(
-                            Intent(Intent.ACTION_INSERT)
-                                .setData(CalendarContract.Events.CONTENT_URI)
-                                .putExtra(CalendarContract.Events.TITLE, r.optString("title"))
-                                .putExtra(
-                                    CalendarContract.EXTRA_EVENT_BEGIN_TIME,
-                                    LocalDate.parse(r.getString("date"))
-                                        .atTime(9, 0)
-                                        .atZone(ZoneId.systemDefault())
-                                        .toInstant()
-                                        .toEpochMilli(),
-                                )
-                        )
+                        startActivity(VisitTime.handoff(r))
                     } catch (_: Exception) {
                         toast("Календарь недоступен. Встреча сохранена здесь")
                     }
@@ -1025,9 +1072,9 @@ class MainActivity : ComponentActivity() {
             .filter {
                 it.optString("kind") == "visit" &&
                     it.optString("state") != "done" &&
-                    it.optString("date") >= LocalDate.now().toString()
+                    !VisitTime.past(it, LocalDate.now())
             }
-            .minByOrNull { it.optString("date") }
+            .minByOrNull(VisitTime::sortKey)
 
     internal fun meals() {
         val c = column().apply { setPadding(dp(20), dp(12), dp(20), dp(12)) }
@@ -1084,35 +1131,93 @@ class MainActivity : ComponentActivity() {
 
     private fun care() {
         section(body, "Забота без спешки", "Встречи, источники и следующие шаги")
-        val labActions = row()
-        labActions.addView(
-            button("PDF или фото", true) { labs.importDocument() },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) },
-        )
-        labActions.addView(
-            button("Мои анализы") { labs.show() },
-            LinearLayout.LayoutParams(0, -2, 1f),
-        )
-        body.addView(labActions)
-        body.addView(button("История заботы · поиск") { history.show() })
-        card(body, pale) {
-            addView(text("На встречу — с ясностью", 25f, ink, true))
-            addView(
-                text(
-                    "Соберите наблюдения и вопросы на одной странице. Вы решаете, что оставить.",
-                    15f,
-                    muted,
+        val records = store.records().filter { domain(it) == "care" }
+        val planned =
+            records
+                .filter {
+                    it.optString("kind") == "visit" &&
+                        it.optString("state") != "done" &&
+                        !VisitTime.past(it, LocalDate.now())
+                }
+                .sortedBy(VisitTime::sortKey)
+        val first = planned.firstOrNull()
+        fun pair(left: Button, right: Button) =
+            row().apply {
+                addView(left, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+                addView(right, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+        val files =
+            column().apply {
+                addView(
+                    pair(
+                        button("PDF или фото", true) { labs.importDocument() },
+                        button("Мои анализы") { labs.show() },
+                    )
                 )
+                addView(button("История заботы · поиск") { history.show() })
+                addView(button("После визита · текст, голос, фото") { recap() })
+                setPadding(0, 0, 0, dp(8))
+            }
+        val calendar = column()
+        card(calendar, pale) {
+            if (first == null) {
+                addView(text("Подготовиться к визиту", 21f, ink, true))
+                addView(text("Соберите наблюдения и вопросы на одной странице.", 15f, muted))
+                addView(button("Подготовить краткую заметку", true) { history.brief() })
+            } else {
+                addView(text("БЛИЖАЙШАЯ ВСТРЕЧА", 11f, teal, true))
+                addView(text(first.getString("title"), 21f, ink, true))
+                addView(text(recordedDate(first), 18f, teal, true))
+                addView(
+                    pair(
+                        button("К визиту", true) { history.brief(first) },
+                        button("Открыть визит") { detail(first) },
+                    )
+                )
+            }
+            addView(
+                pair(
+                        button("+ Запланировать визит") { editor("visit") },
+                        button(
+                                if (prefs.getBoolean("calendarImportConfirmed", false))
+                                    "Обновить визиты"
+                                else "Из календаря"
+                            ) {
+                                calendarSetup()
+                            }
+                            .apply {
+                                contentDescription =
+                                    if (prefs.getBoolean("calendarImportConfirmed", false))
+                                        "Обновить визиты из календаря"
+                                    else "Найти визиты в календаре"
+                            },
+                    )
+                    .apply { setPadding(0, dp(7), 0, 0) }
             )
-            addView(button("Подготовить краткую заметку", true) { history.brief() })
-            addView(button("+ Запланировать визит") { editor("visit") })
         }
-        body.addView(button("После визита · текст, голос, фото", true) { recap() })
-        store
-            .records()
-            .filter { domain(it) == "care" }
-            .sortedByDescending { it.optString("date") }
-            .forEach { recordCard(body, it) }
+        body.addView(AdaptiveColumns(this, files, calendar), LinearLayout.LayoutParams(-1, -2))
+        if (planned.size > 1) {
+            val later = planned.drop(1)
+            val group = column()
+            var expanded = false
+            val show = button("Следующие встречи · ${later.size}  ↓") {}
+            show.setOnClickListener {
+                expanded = !expanded
+                show.text =
+                    if (expanded) "Скрыть встречи  ↑" else "Следующие встречи · ${later.size}  ↓"
+                if (expanded && group.childCount == 0) later.forEach { recordCard(group, it) }
+                group.visibility = if (expanded) View.VISIBLE else View.GONE
+            }
+            body.addView(show)
+            body.addView(group)
+        }
+        val upcomingIds = planned.map { it.getString("id") }.toSet()
+        val historyRows =
+            records
+                .filterNot { it.getString("id") in upcomingIds }
+                .sortedByDescending(VisitTime::sortKey)
+        if (historyRows.isNotEmpty()) section(body, "Последние записи")
+        historyRows.forEach { recordCard(body, it) }
     }
 
     private fun recap() {
@@ -1777,28 +1882,52 @@ class MainActivity : ComponentActivity() {
             return
         }
         runJob("Ищем визиты в календаре…") {
-            val records =
+            val first = LocalDate.now()
+            val days = prefs.getInt("calendarDays", 30).toLong()
+            val visits =
                 withContext(Dispatchers.IO) {
-                    CalendarImport.read(
-                        this@MainActivity,
-                        ids,
-                        prefs.getInt("calendarDays", 30).toLong(),
-                    )
+                    CalendarImport.read(this@MainActivity, ids, days, first)
                 }
-            val existing = store.records().associateBy { it.optString("id") }
-            val deleted = store.data.optJSONArray("deletedIds")
-            val blocked = (0 until (deleted?.length() ?: 0)).map { deleted!!.optString(it) }.toSet()
-            val fresh =
-                records.filter { it.optString("id") !in existing && it.optString("id") !in blocked }
-            records
-                .filter { existing[it.optString("id")]?.optString("state") != "done" }
-                .forEach(store::put)
-            prefs.edit().putBoolean("calendarImportConfirmed", true).apply()
+            val result =
+                CalendarImport.merge(store, visits, ids.toSet(), first, first.plusDays(days))
+            val edit = prefs.edit().putBoolean("calendarImportConfirmed", true)
+            if (!prefs.contains("calendarSourceIds"))
+                edit.putStringSet("calendarSourceIds", ids.map(Long::toString).toSet())
+            edit.apply()
             render()
-            toast(
-                if (records.isEmpty()) "Подходящих визитов нет. Можно добавить встречу вручную"
-                else "Новых визитов: ${fresh.size}"
-            )
+            val summary =
+                when {
+                    result.added + result.updated > 0 ->
+                        "Добавлено · ${result.added}    Обновлено · ${result.updated}"
+                    visits.isEmpty() -> "Подходящих визитов нет. Можно добавить встречу вручную"
+                    else -> "Встречи уже обновлены"
+                }
+            if (result.missing.isNotEmpty() || result.conflicts > 0) {
+                val panel = column().apply { setPadding(dp(20), dp(8), dp(20), dp(16)) }
+                panel.addView(text(summary, 14f, teal, true))
+                if (result.conflicts > 0)
+                    panel.addView(
+                        text("Похожие старые записи оставлены без изменений · ${result.conflicts}")
+                    )
+                if (result.missing.isNotEmpty()) {
+                    panel.addView(
+                        text(
+                            "Некоторые встречи больше не видны в выбранных календарях за этот период. Записи и напоминания сохранены. Откройте встречу, чтобы проверить её.",
+                            15f,
+                        )
+                    )
+                    result.missing.sortedBy(VisitTime::sortKey).forEach { r ->
+                        panel.addView(
+                            button("${r.optString("title")} · ${recordedDate(r)}") { detail(r) }
+                        )
+                    }
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Проверьте изменения")
+                    .setView(ScrollView(this@MainActivity).apply { addView(panel) })
+                    .setNegativeButton("Закрыть", null)
+                    .show()
+            } else toast(summary)
         }
     }
 

@@ -6,6 +6,7 @@ import android.provider.CalendarContract
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import org.json.JSONObject
 
 internal object CalendarImport {
@@ -43,24 +44,68 @@ internal object CalendarImport {
                 "cardiologist|dermatologist|radiology|ultrasound|mri)(?![\\p{L}])"
         )
 
+    data class Visit(
+        val key: String,
+        val sourceId: Long,
+        val eventId: Long,
+        val begin: Long,
+        val day: LocalDate,
+        val title: String,
+        val allDay: Boolean,
+        val occurrence: Long?,
+        val series: Long,
+    ) {
+        fun record(id: String): JSONObject {
+            val r =
+                JSONObject()
+                    .put("id", id)
+                    .put("kind", "visit")
+                    .put("title", title)
+                    .put("state", "planned")
+                    .put("calendarKey", key)
+                    .put("calendarSourceId", sourceId)
+                    .put("source", "Календарь · ручной импорт")
+            VisitTime.write(r, if (allDay) null else Instant.ofEpochMilli(begin), day)
+            return r
+        }
+    }
+
+    data class Changes(
+        val added: Int,
+        val updated: Int,
+        val missing: List<JSONObject>,
+        val conflicts: Int,
+    )
+
     fun read(
         context: Context,
         ids: List<Long>,
         days: Long,
         today: LocalDate = LocalDate.now(),
-    ): List<JSONObject> {
+    ): List<Visit> {
         if (ids.isEmpty()) return emptyList()
         val zone = ZoneId.systemDefault()
-        val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
-        val end = today.plusDays(days + 1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val last = today.plusDays(days)
+        // Instances uses UTC midnight for all-day entries, even if it is the previous local day.
+        val start =
+            minOf(
+                today.atStartOfDay(zone).toInstant(),
+                today.atStartOfDay(ZoneOffset.UTC).toInstant(),
+            )
+        val tomorrow = last.plusDays(1)
+        val end =
+            maxOf(
+                tomorrow.atStartOfDay(zone).toInstant(),
+                tomorrow.atStartOfDay(ZoneOffset.UTC).toInstant(),
+            )
         val uri =
             CalendarContract.Instances.CONTENT_URI.buildUpon()
                 .also {
-                    ContentUris.appendId(it, start)
-                    ContentUris.appendId(it, end)
+                    ContentUris.appendId(it, start.toEpochMilli())
+                    ContentUris.appendId(it, end.toEpochMilli())
                 }
                 .build()
-        val records = linkedMapOf<String, JSONObject>()
+        val records = linkedMapOf<String, Visit>()
         context.contentResolver
             .query(
                 uri,
@@ -71,8 +116,13 @@ internal object CalendarImport {
                     CalendarContract.Instances.CALENDAR_ID,
                     CalendarContract.Events.STATUS,
                     CalendarContract.Events.SELF_ATTENDEE_STATUS,
+                    CalendarContract.Instances.ALL_DAY,
+                    CalendarContract.Events.RRULE,
+                    CalendarContract.Events.RDATE,
+                    CalendarContract.Events.ORIGINAL_ID,
+                    CalendarContract.Events.ORIGINAL_INSTANCE_TIME,
                 ),
-                "${CalendarContract.Instances.CALENDAR_ID} IN (${ids.joinToString(",") { "?" }})",
+                "${CalendarContract.Instances.CALENDAR_ID} IN (${ids.joinToString(",") { "?" }}) AND ${CalendarContract.Instances.VISIBLE}=1",
                 ids.map(Long::toString).toTypedArray(),
                 null,
             )
@@ -86,19 +136,118 @@ internal object CalendarImport {
                     val title = cursor.getString(1)?.trim().orEmpty()
                     if (!visitWords.containsMatchIn(title)) continue
                     val begin = cursor.getLong(2)
-                    val date = Instant.ofEpochMilli(begin).atZone(zone).toLocalDate()
-                    if (date.isBefore(today) || date.isAfter(today.plusDays(days))) continue
-                    val id = "calendar-${cursor.getLong(0)}-$begin"
-                    records[id] =
-                        JSONObject()
-                            .put("id", id)
-                            .put("kind", "visit")
-                            .put("title", title)
-                            .put("date", date.toString())
-                            .put("state", "planned")
-                            .put("source", "Календарь · ручной импорт")
+                    val allDay = cursor.getInt(6) != 0
+                    val date =
+                        Instant.ofEpochMilli(begin)
+                            .atZone(if (allDay) ZoneOffset.UTC else zone)
+                            .toLocalDate()
+                    if (date.isBefore(today) || date.isAfter(last)) continue
+                    val sourceId = cursor.getLong(3)
+                    val eventId = cursor.getLong(0)
+                    val exception = !cursor.isNull(9) && !cursor.isNull(10)
+                    val series = if (exception) cursor.getLong(9) else eventId
+                    val occurrence =
+                        when {
+                            exception -> cursor.getLong(10)
+                            !cursor.getString(7).isNullOrBlank() ||
+                                !cursor.getString(8).isNullOrBlank() -> begin
+                            else -> null
+                        }
+                    // The start of an ordinary visit can move. A series needs a separate identity
+                    // per instance.
+                    val key = "calendar-v2-$sourceId-$series" + (occurrence?.let { "-$it" } ?: "")
+                    if (exception || key !in records)
+                        records[key] =
+                            Visit(
+                                key,
+                                sourceId,
+                                eventId,
+                                begin,
+                                date,
+                                title,
+                                allDay,
+                                occurrence,
+                                series,
+                            )
                 }
-            }
+            } ?: error("Календарь недоступен")
         return records.values.toList()
+    }
+
+    private val oldId = Regex("""calendar-(\d+)-(-?\d+)""")
+
+    /** Reconcile the requested slice only, keeping local ids used by notes and alarms. */
+    fun merge(
+        store: Store,
+        visits: List<Visit>,
+        sources: Set<Long>,
+        first: LocalDate,
+        last: LocalDate,
+    ): Changes {
+        val stored =
+            store.records().filter {
+                it.optString("kind") == "visit" && it.optString("id").startsWith("calendar-")
+            }
+        val byKey = stored.associateBy { it.optString("calendarKey", it.optString("id")) }
+        val legacy = stored.filterNot { it.has("calendarKey") }.associateBy { it.getString("id") }
+        val oldByEvent = legacy.keys.groupBy { oldId.matchEntire(it)?.groupValues?.get(1) }
+        val removed = store.data.optJSONArray("deletedIds")
+        val blocked = (0 until (removed?.length() ?: 0)).map { removed!!.getString(it) }.toSet()
+        val removedLegacy =
+            blocked.mapNotNull { oldId.matchEntire(it)?.groupValues?.get(1) }.toSet()
+        val updates = mutableListOf<JSONObject>()
+        var added = 0
+        var conflicts = 0
+        for (v in visits) {
+            val old = "calendar-${v.eventId}-${v.begin}"
+            val occurrence = v.occurrence?.let { "calendar-${v.series}-$it" }
+            val singles =
+                if (v.occurrence == null) oldByEvent[v.eventId.toString()].orEmpty()
+                else emptyList()
+            val original =
+                byKey[v.key]
+                    ?: legacy[old]
+                    ?: occurrence?.let { legacy[it] }
+                    ?: singles.singleOrNull()?.let { legacy[it] }
+            if (original == null && singles.size > 1) {
+                conflicts++
+                continue
+            }
+            if (
+                original == null &&
+                    (v.key in blocked ||
+                        old in blocked ||
+                        occurrence in blocked ||
+                        (v.occurrence == null && v.eventId.toString() in removedLegacy))
+            )
+                continue
+            if (
+                original?.optBoolean("userEdited") == true || original?.optString("state") == "done"
+            )
+                continue
+            if (
+                original != null &&
+                    original.optString("calendarKey") == v.key &&
+                    original.optString("title") == v.title &&
+                    (if (v.allDay)
+                        !original.has("visitAt") && original.optString("date") == v.day.toString()
+                    else original.optLong("visitAt") == v.begin)
+            )
+                continue
+            if (original == null) added++
+            updates.add(v.record(original?.getString("id") ?: v.key))
+        }
+        val seen = visits.map { it.key }.toSet()
+        val missing =
+            stored.filter {
+                it.has("calendarKey") &&
+                    it.optString("calendarKey") !in seen &&
+                    it.optLong("calendarSourceId") in sources &&
+                    !it.optBoolean("userEdited") &&
+                    it.optString("state") != "done" &&
+                    VisitTime.day(it) in first.toString()..last.toString()
+            }
+        store.applyCalendarChanges(updates)
+        return Changes(added, updates.size - added, missing, conflicts)
     }
 }

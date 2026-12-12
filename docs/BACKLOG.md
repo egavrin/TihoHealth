@@ -16,8 +16,8 @@ remaining risk in that PR. Stop before merge or release.
 3. **P1 · Import clarity.** Check first-run provider initialization and delayed
    steps, partial permissions, app-friendly names, large histories and actual
    wearable exports. Check the stable Health Connect client with real sources. Preserve user priority and missing values.
-4. **P1 · Continuity.** Support exact visit times, time-zone changes and a
-   dedicated edit history. Review alarm behavior after force-stop. Distinguish
+4. **P1 · Continuity.** Check event ID replacement, provider-specific recurrence
+   exceptions and stale events on real calendars. Design an edit history. Distinguish
    visit date from change date for legacy records with no modification time.
 5. **P1 · Record recovery.** Design encrypted export and validated restore,
    with explicit conflicts, media limits and a rollback test.

@@ -50,6 +50,32 @@ class Store(val context: Context) {
         Reminders.schedule(context, record)
     }
 
+    internal fun applyCalendarChanges(changes: List<JSONObject>) {
+        if (changes.isEmpty()) return
+        val previous = data
+        val items = records().associateByTo(linkedMapOf()) { it.getString("id") }
+        val modified = Instant.now().toString()
+        for (r in changes) {
+            val id = r.getString("id")
+            val existing = items[id]
+            require(
+                r.optString("kind") == "visit" &&
+                    id.startsWith("calendar-") &&
+                    existing?.optBoolean("userEdited") != true &&
+                    existing?.optString("state") != "done"
+            )
+            items[id] = r.put("modifiedAt", modified)
+        }
+        data = JSONObject(previous.toString()).put("records", JSONArray(items.values.toList()))
+        try {
+            save()
+        } catch (e: Exception) {
+            data = previous
+            throw e
+        }
+        changes.forEach { Reminders.schedule(context, it) }
+    }
+
     /** One atomic file replacement for an approved set of new lab values or notes. */
     fun appendReviewed(entries: List<JSONObject>) {
         require(entries.all { !it.has("id") && it.optString("kind") in setOf("lab", "journal") })
@@ -119,7 +145,11 @@ class Store(val context: Context) {
                     ),
                 )
         val deleted = data.optJSONArray("deletedIds") ?: JSONArray()
-        removed.forEach { deleted.put(it.getString("id")) }
+        removed.forEach {
+            deleted.put(it.getString("id"))
+            val key = it.optString("calendarKey")
+            if (key.isNotBlank() && key != it.getString("id")) deleted.put(key)
+        }
         data.put("deletedIds", deleted)
         try {
             save()
@@ -167,31 +197,48 @@ class Store(val context: Context) {
 }
 
 object Reminders {
-    private fun pending(c: Context, r: JSONObject): PendingIntent =
-        PendingIntent.getBroadcast(
+    const val OPEN_VISIT = "app.tiho.health.VISIT"
+
+    // Android removes scheduled alarms on force-stop. Re-arm future entries on a fresh launch.
+    fun resume(c: Context, store: Store) {
+        val now = Instant.now()
+        for (r in store.records()) {
+            if (
+                r.optString("kind") == "visit" &&
+                    runCatching { VisitTime.reminder(r)?.isAfter(now) == true }.getOrDefault(false)
+            )
+                schedule(c, r)
+        }
+        if (c.getSharedPreferences("assistant", 0).getBoolean("daily", false))
+            DailyBrief.schedule(c, true)
+    }
+
+    private fun pending(c: Context, r: JSONObject, legacy: Boolean = false): PendingIntent {
+        val id = r.getString("id")
+        val intent = Intent(c, ReminderReceiver::class.java).putExtra("id", id)
+        if (!legacy) intent.data = android.net.Uri.fromParts("tiho-visit", id, null)
+        return PendingIntent.getBroadcast(
             c,
-            r.getString("id").hashCode(),
-            Intent(c, ReminderReceiver::class.java).putExtra("id", r.getString("id")),
+            id.hashCode(),
+            intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
 
     fun cancel(c: Context, r: JSONObject) {
-        (c.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending(c, r))
-        c.getSystemService(NotificationManager::class.java).cancel(r.getString("id").hashCode())
+        if (r.optString("kind") != "visit") return
+        val alarm = c.getSystemService(AlarmManager::class.java)
+        alarm.cancel(pending(c, r, legacy = true))
+        alarm.cancel(pending(c, r))
+        val notifications = c.getSystemService(NotificationManager::class.java)
+        notifications.cancel(r.getString("id").hashCode())
+        notifications.cancel(r.getString("id"), 1)
     }
 
     fun schedule(c: Context, r: JSONObject) {
+        if (r.optString("kind") != "visit") return
         cancel(c, r)
-        if (r.optString("kind") != "visit" || r.optString("state") == "done") return
-        val at =
-            runCatching {
-                    LocalDate.parse(r.getString("date"))
-                        .atTime(9, 0)
-                        .atZone(ZoneId.systemDefault())
-                        .toInstant()
-                        .toEpochMilli()
-                }
-                .getOrNull() ?: return
+        val at = runCatching { VisitTime.reminder(r)?.toEpochMilli() }.getOrNull() ?: return
         if (at > System.currentTimeMillis())
             (c.getSystemService(Context.ALARM_SERVICE) as AlarmManager).setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
@@ -203,6 +250,16 @@ object Reminders {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
+        if (
+            i.action !in
+                setOf(
+                    Intent.ACTION_BOOT_COMPLETED,
+                    Intent.ACTION_MY_PACKAGE_REPLACED,
+                    Intent.ACTION_TIMEZONE_CHANGED,
+                    Intent.ACTION_TIME_CHANGED,
+                )
+        )
+            return
         if (c.getSharedPreferences("assistant", 0).getBoolean("daily", false))
             DailyBrief.schedule(c, true)
         Store(c).records().forEach { Reminders.schedule(c, it) }
@@ -213,7 +270,8 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val record =
             Store(c).records().find { it.optString("id") == i.getStringExtra("id") } ?: return
-        if (record.optString("state") == "done") return
+        val time = runCatching { VisitTime.reminder(record) }.getOrNull() ?: return
+        if (time.isAfter(Instant.now()) || VisitTime.past(record, LocalDate.now())) return
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(
@@ -226,16 +284,20 @@ class ReminderReceiver : BroadcastReceiver() {
             PendingIntent.getActivity(
                 c,
                 0,
-                Intent(c, MainActivity::class.java),
-                PendingIntent.FLAG_IMMUTABLE,
+                Intent(c, MainActivity::class.java)
+                    .setAction(Reminders.OPEN_VISIT)
+                    .setIdentifier(record.getString("id"))
+                    .putExtra("id", record.getString("id")),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         try {
             nm.notify(
-                record.getString("id").hashCode(),
+                record.getString("id"),
+                1,
                 NotificationCompat.Builder(c, "care")
                     .setSmallIcon(android.R.drawable.ic_popup_reminder)
                     .setContentTitle("Тихо · ваш план")
-                    .setContentText("Сегодня запланирована встреча. Откройте приложение.")
+                    .setContentText("У вас запланирована встреча. Откройте приложение.")
                     .setContentIntent(open)
                     .setAutoCancel(true)
                     .build(),

@@ -64,7 +64,8 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
     override fun getView(position: Int, convertView: View?, parent: ViewGroup) =
         ((convertView as? RecordTile) ?: RecordTile(a)).bind(getItem(position))
 
-    private val terms = listOf("title", "note", "value", "unit", "date", "resultDate", "source")
+    private val terms =
+        listOf("title", "note", "value", "unit", "date", "resultDate", "source", "visitTime")
 
     fun populate(parent: LinearLayout) =
         with(a) {
@@ -139,7 +140,10 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
                     else
                         all.filter { r ->
                             queryKeys[r.optString("kind")].orEmpty().contains(query, true) ||
-                                terms.any { key -> r.optString(key).contains(query, true) }
+                                terms.any { key -> r.optString(key).contains(query, true) } ||
+                                (r.optString("kind") == "visit" &&
+                                    (recordedDate(r).contains(query, true) ||
+                                        VisitTime.day(r).contains(query)))
                         }
                 empty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
                 notifyDataSetChanged()
