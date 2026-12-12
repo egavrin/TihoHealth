@@ -1,0 +1,8 @@
+// Isolate black-box runs from installed releases and a contributor's normal debug app.
+allprojects { project ->
+    project.plugins.withId('com.android.application') {
+        project.androidComponents.finalizeDsl { android ->
+            android.buildTypes.getByName('debug').applicationIdSuffix = '.smoke'
+        }
+    }
+}
