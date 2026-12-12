@@ -4,15 +4,12 @@
     <string name="remind_around">Remind around %1$s</string>
     <string name="talk">Record voice note</string>
     <string name="write">Ask or leave a note</string>
-    <string name="finish_writing">Resume draft</string>
-    <string name="draft">Draft</string>
     <string name="voice_draft">Voice draft</string>
     <string name="attach">Attach a file</string>
     <string name="send">Send</string>
     <string name="back">Back</string>
     <string name="undo">Undo</string>
     <string name="cancel">Cancel</string>
-    <string name="dismiss">Dismiss</string>
     <string name="close">Close</string>
     <string name="saved_local">Saved on this device</string>
     <string name="diary">Conversation</string>
@@ -29,19 +26,13 @@
     <string name="welcome_repeat">Show welcome again</string>
     <string name="saved_audio">Voice note</string>
     <string name="documents">Documents</string>
-    <string name="manual">Add manually</string>
     <string name="skills">More actions</string>
-    <string name="recording">Recording</string>
     <string name="stop">Stop</string>
-    <string name="later">Later</string>
     <string name="retry">Try again</string>
     <string name="privacy">AI and privacy</string>
-    <string name="connections">Connections</string>
     <string name="ask_file">Ask about this document</string>
     <string name="open_original">Open original</string>
-    <string name="note_file">Add a note</string>
     <string name="no_mic">Microphone access is off. Type instead or allow it in Android settings.</string>
-    <string name="save">Save</string>
     <string-array name="destinations">
         <item>@string/today</item>
         <item>@string/timeline</item>

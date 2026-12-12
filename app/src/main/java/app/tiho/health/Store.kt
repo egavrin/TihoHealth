@@ -9,11 +9,11 @@ import java.util.UUID
 import org.json.*
 
 /** UI and scheduled work share one in-process file owner. Mutations run on Main. */
-class Store private constructor(val context: Context) {
+class Store private constructor(val context: Application) {
     companion object {
         private var instance: Store? = null
         @Synchronized fun shared(context: Context): Store =
-            instance ?: Store(context.applicationContext).also { instance = it }
+            instance ?: Store(context.applicationContext as Application).also { instance = it }
     }
 
     private val file = File(context.filesDir, "records.json")

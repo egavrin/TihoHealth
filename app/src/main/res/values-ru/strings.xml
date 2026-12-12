@@ -4,15 +4,12 @@
     <string name="remind_around">Напомнить около %1$s</string>
     <string name="talk">Записать голос</string>
     <string name="write">Спросите или запишите</string>
-    <string name="finish_writing">Дописать</string>
-    <string name="draft">Черновик</string>
     <string name="voice_draft">Голосовой черновик</string>
     <string name="attach">Прикрепить файл</string>
     <string name="send">Отправить</string>
     <string name="back">Назад</string>
     <string name="undo">Отменить</string>
     <string name="cancel">Отмена</string>
-    <string name="dismiss">Скрыть</string>
     <string name="close">Закрыть</string>
     <string name="saved_local">Сохранено на телефоне</string>
     <string name="diary">Диалог</string>
@@ -29,19 +26,13 @@
     <string name="welcome_repeat">Повторить знакомство</string>
     <string name="saved_audio">Голосовая заметка</string>
     <string name="documents">Документы</string>
-    <string name="manual">Добавить вручную</string>
     <string name="skills">Другие действия</string>
-    <string name="recording">Идёт запись</string>
     <string name="stop">Остановить</string>
-    <string name="later">Позже</string>
     <string name="retry">Повторить</string>
     <string name="privacy">ИИ и приватность</string>
-    <string name="connections">Подключения</string>
     <string name="ask_file">Спросить о документе</string>
     <string name="open_original">Открыть оригинал</string>
-    <string name="note_file">Добавить заметку</string>
     <string name="no_mic">Микрофон выключен. Можно написать текст или разрешить доступ в настройках Android.</string>
-    <string name="save">Сохранить</string>
     <string-array name="destinations">
         <item>@string/today</item>
         <item>@string/timeline</item>

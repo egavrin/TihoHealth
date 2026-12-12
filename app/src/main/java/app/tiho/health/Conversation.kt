@@ -88,7 +88,7 @@ internal class Conversation(private val a: MainActivity, private val prefs: Shar
                 }
                 .orEmpty()
         val text =
-            listOf(previous, "Вы · " + query.ifBlank { "Фото блюда" }, "Тихо · $reply", notes)
+            listOf(previous, a.getString(R.string.ui_you) + query.ifBlank { a.getString(R.string.ui_meal_photo) }, a.getString(R.string.ui_tiho_1_s_2, reply), notes)
                 .filter { it.isNotBlank() }
                 .joinToString("\n")
                 .takeLast(6000)

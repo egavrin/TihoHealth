@@ -1783,15 +1783,15 @@ class CompanionDesk(private val a: MainActivity) {
         })
         box.doAfterTextChanged { state.draft(true, it.toString()) }
         if (!picture.exists()) writeContext(c, true)
-            pair(side, a.getString(R.string.ui_camera), a.getString(R.string.ui_gallery), { photo(false, false) }, { photo(false, true) })
-            shortcutsRow(
-                side,
-                a.getString(R.string.ui_scan_qr_or_barcode) to { photo(true, false) },
-                a.getString(R.string.ui_code_from_photo) to { photo(true, true) },
-            )
-            if (!picture.exists())
-                side.addView(a.action(a.getString(R.string.ui_attach_data), R.drawable.ic_plus) { confirm(true) })
-            shortcutsRow(side, a.getString(R.string.ui_conversation_3) to { open(false) }, a.getString(R.string.ui_clear) to { newChat(true) })
+        pair(side, a.getString(R.string.ui_camera), a.getString(R.string.ui_gallery), { photo(false, false) }, { photo(false, true) })
+        shortcutsRow(
+            side,
+            a.getString(R.string.ui_scan_qr_or_barcode) to { photo(true, false) },
+            a.getString(R.string.ui_code_from_photo) to { photo(true, true) },
+        )
+        if (!picture.exists())
+            side.addView(a.action(a.getString(R.string.ui_attach_data), R.drawable.ic_plus) { confirm(true) })
+        shortcutsRow(side, a.getString(R.string.ui_conversation_3) to { open(false) }, a.getString(R.string.ui_clear) to { newChat(true) })
         val desk = page()
         desk.display(a.words("Моя еда","My meal"),AdaptiveColumns(a, c, side, divided = true))
         desk.followEditor(box, buttons, contextHint)

@@ -30,25 +30,6 @@ internal data class LocalIntake(
 
     data class Reminder(val title: String, val date: LocalDate?, val time: LocalTime?)
 
-    val button: String
-        get() =
-            when {
-                clarification != null -> "Уточнить"
-                talkOnly -> "Поговорить"
-                changedPlans -> "Пересмотреть планы"
-                notes.isNotEmpty() || reminder != null -> "Разобрать"
-                else -> "Ответить здесь"
-            }
-
-    val hint: String
-        get() =
-            when (question) {
-                Question.SLEEP -> "Только записи сна на этом телефоне"
-                Question.WEEK -> "По отметкам за неделю на этом телефоне"
-                Question.PRIORITY -> "По выбранным разделам на этом телефоне"
-                else -> "На телефоне · вы решаете, что сохранить"
-            }
-
     companion object {
         private fun String.clean() =
             lowercase()
@@ -183,7 +164,7 @@ internal data class LocalIntake(
                 LocalIntake(null, emptyList(), null, tired, false, false, reason)
             if (canceled.containsMatchIn(clean))
                 return clarify(
-                    "Напоминание не создано. Чтобы изменить существующее, откройте его в ленте."
+                    localText("Напоминание не создано. Чтобы изменить существующее, откройте его в ленте.", "No reminder was created. To change an existing reminder, open it in Timeline.")
                 )
             val pieces =
                 breakApart
@@ -192,7 +173,7 @@ internal data class LocalIntake(
                     .filter { it.isNotBlank() }
             if (pieces.size > 12)
                 return clarify(
-                    "Слишком много отдельных мыслей. Можно оставить одну заметку или сократить текст."
+                    localText("Слишком много отдельных мыслей. Можно оставить одну заметку или сократить текст.", "That is a lot to separate. Keep it as one note or shorten the text.")
                 )
             var question: Question? = null
             var alarm: Reminder? = null
@@ -204,25 +185,25 @@ internal data class LocalIntake(
                     next != null -> {
                         if (alarm != null)
                             return clarify(
-                                "Давайте по одному напоминанию. Оставьте в тексте одну просьбу."
+                                localText("Давайте по одному напоминанию. Оставьте в тексте одну просьбу.", "Please ask for one reminder at a time.")
                             )
                         if (
                             relative.findAll(piece).count() > 1 ||
                                 explicitClock.findAll(piece).count() > 1
                         )
                             return clarify(
-                                "Вижу несколько дат или часов. Оставьте одно время для напоминания."
+                                localText("Вижу несколько дат или часов. Оставьте одно время для напоминания.", "I found several dates or times. Keep just one for this reminder.")
                             )
                         if (dayPart.containsMatchIn(piece))
                             return clarify(
-                                "Уточните время в 24-часовом формате. Например, «завтра в 19:00»."
+                                localText("Уточните время в 24-часовом формате. Например, «завтра в 19:00».", "Use the 24-hour clock, for example “tomorrow at 19:00”.")
                             )
                         if (explicitClock.containsMatchIn(piece) && next.time == null)
                             return clarify(
-                                "Проверьте время. Можно написать, например, «завтра в 14:30»."
+                                localText("Проверьте время. Можно написать, например, «завтра в 14:30».", "Check the time, for example “tomorrow at 14:30”.")
                             )
                         if (next.title.isBlank())
-                            return clarify("О чём нужно напомнить? Добавьте это в текст.")
+                            return clarify(localText("О чём нужно напомнить? Добавьте это в текст.", "What should I remind you about? Add it to the message."))
                         alarm = next
                     }
                     sleeping.matches(normalized) || normalized in setOf("when did i last sleep well", "how did i sleep", "when did i last sleep") -> question = Question.SLEEP

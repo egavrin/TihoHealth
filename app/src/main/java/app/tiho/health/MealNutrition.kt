@@ -6,11 +6,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Only explicitly saved quantities enter the diary. Never extract numbers from old free text. */
-internal enum class Nutrient(val key: String, val title: String, val unit: String) {
-    ENERGY("kcal", "Энергия", "ккал"),
-    PROTEIN("protein", "Белки", "г"),
-    FAT("fat", "Жиры", "г"),
-    CARBS("carbs", "Углеводы", "г"),
+internal enum class Nutrient(val key: String, private val ru:String, private val en:String) {
+    ENERGY("kcal", "Энергия", "Energy"),
+    PROTEIN("protein", "Белки", "Protein"),
+    FAT("fat", "Жиры", "Fat"),
+    CARBS("carbs", "Углеводы", "Carbs");
+
+    val title get()=localText(ru,en)
+    val unit get()=if(this==ENERGY) localText("ккал","kcal") else localText("г","g")
 }
 
 internal data class Amount(val low: BigDecimal, val high: BigDecimal) {
@@ -81,17 +84,17 @@ internal data class MealNutrition(
     val sourceText: String
         get() =
             when (source) {
-                "label" -> "С этикетки · распознано AI"
-                "estimate" -> "Примерная оценка AI"
-                "adjusted" -> "Оценка AI · с вашими правками"
-                else -> "Введено вручную"
+                "label" -> localText("С этикетки · распознано AI", "Label read by AI")
+                "estimate" -> localText("Примерная оценка AI", "AI estimate")
+                "adjusted" -> localText("Оценка AI · с вашими правками", "AI estimate · edited by you")
+                else -> localText("Введено вручную", "Entered by hand")
             }
 
     fun portionDescription(): String =
         when (percent) {
-            100 -> "1 порция"
-            200 -> "2 порции"
-            else -> "$portion порции"
+            100 -> localText("1 порция", "1 serving")
+            200 -> localText("2 порции", "2 servings")
+            else -> localText("$portion порции", "$portion serving")
         }
 
     fun amounts() = base.mapValues { it.value.scaled(percent) }
@@ -99,11 +102,11 @@ internal data class MealNutrition(
     fun description(): String {
         val values = amounts()
         return listOfNotNull(
-                values[Nutrient.ENERGY]?.let { it.summary() + " ккал" },
+                values[Nutrient.ENERGY]?.let { it.summary() + localText(" ккал", " kcal") },
                 Nutrient.entries
                     .drop(1)
                     .mapNotNull { n ->
-                        values[n]?.let { n.title.first() + " " + it.summary() + " г" }
+                        values[n]?.let { n.title.first() + " " + it.summary() + localText(" г", " g") }
                     }
                     .joinToString("  ·  ")
                     .takeIf { it.isNotEmpty() },
@@ -167,7 +170,7 @@ internal class MealTotals(val entries: List<JSONObject>) {
                 val samples = values.mapNotNull { it[key] }
                 val sum = samples.reduceOrNull(Amount::plus) ?: return@mapNotNull null
                 val coverage =
-                    if (samples.size < covered) " · ${samples.size} из ${meals.size}" else ""
+                    if (samples.size < covered) localText(" · ${samples.size} из ${meals.size}", " · ${samples.size} of ${meals.size}") else ""
                 key to ("${sum.summary()} ${key.unit}" + coverage)
             }
             .toMap()

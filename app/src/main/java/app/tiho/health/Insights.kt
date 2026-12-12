@@ -24,7 +24,7 @@ internal class DayPlot(private val a: MainActivity, private val series: Series) 
                     a.dateLabel(date.toString()) +
                         " · " +
                         (series.current[date]?.let { series.metric.readable(it.value) }
-                            ?: "нет данных")
+                            ?: a.getString(R.string.ui_no_data))
                 }
     }
 
@@ -86,11 +86,11 @@ object Insights {
                 AlertDialog.Builder(a)
                     .setTitle(caption)
                     .setView(ScrollView(a).apply { addView(panel) })
-                    .setNegativeButton("Закрыть", null)
+                    .setNegativeButton(a.getString(R.string.ui_close), null)
                     .create()
             panel.addView(
                 text(
-                    "Дни с отметками · ${days.size}. Нажмите на значение, чтобы проверить запись.",
+                    a.getString(R.string.ui_days_logged_1_s_tap_a, days.size),
                     14f,
                     muted,
                 )
@@ -104,7 +104,7 @@ object Insights {
                     if (reading.ids.size > 1)
                         panel.addView(
                             text(
-                                "${item.metric.title} · среднее ${item.metric.readable(reading.value)}",
+                                a.getString(R.string.ui_1_s_average_2_s_2, item.metric.title,item.metric.readable(reading.value)),
                                 15f,
                                 muted,
                                 true,
@@ -115,14 +115,14 @@ object Insights {
                         val value = item.metric.readable(record.getDouble("value"))
                         val label =
                             "${item.metric.title} · $value\n" +
-                                record.optString("source").ifBlank { "Ручная запись" }
+                                record.optString("source").ifBlank { a.getString(R.string.ui_manual_entry) }
                         panel.addView(
                             action(label) {
                                     dialog.dismiss()
                                     a.detail(record)
                                 }
                                 .apply {
-                                    contentDescription = "Открыть запись за $date. $label"
+                                    contentDescription = a.getString(R.string.ui_open_entry_for_1_s_2, date,label)
                                     textSize = 16f
                                     setTextColor(Paper.ink)
                                 }
@@ -147,7 +147,7 @@ object Insights {
                 addView(text(title, 14f, teal, true))
                 addView(text(s.metric.readable(s.average()), if (small) 18f else 22f, bold = true))
                 addView(DayPlot(a, s), LinearLayout.LayoutParams(-1, dp(if (small) 38 else 55)))
-                addView(text("${s.current.size} из ${s.days} дн.", 12f, muted))
+                addView(text(a.getString(R.string.ui_1_s_of_2_s_days, s.current.size,s.days), 12f, muted))
                 addView(text(s.caption(), 12f, muted))
                 setOnClickListener { openMetric(a, s) }
             }
@@ -159,17 +159,17 @@ object Insights {
             panel.addView(text(data.period(), 14f, teal, true))
             panel.addView(
                 text(
-                    "Сопоставляем только дни, когда есть обе отметки. Это совпадения в ваших записях. Они не показывают причину.",
+                    a.getString(R.string.ui_we_compare_only_days_with_both),
                     15f,
                 )
             )
             val pairs = data.pairs()
             val available = pairs.filter { it.available }
             if (available.isEmpty()) {
-                panel.addView(text("Пока мало разных наблюдений", 18f, bold = true))
+                panel.addView(text(a.getString(R.string.ui_a_little_more_variety_will_help), 18f, bold = true))
                 panel.addView(
                     text(
-                        "Для сравнения нужны две группы хотя бы по три дня. Подойдут, например, дни с разной длительностью сна и оценкой энергии.",
+                        a.getString(R.string.ui_compare_two_groups_with_at_least),
                         15f,
                     )
                 )
@@ -181,7 +181,7 @@ object Insights {
                         setPadding(dp(12), dp(10), dp(12), dp(10))
                         addView(text(pair.label, 17f, teal, true))
                         addView(text(pair.group(false) + "\n" + pair.group(true), 15f))
-                        addView(text("Проверить по дням · ${pair.dates.size}  ›", 13f, teal, true))
+                        addView(text(a.getString(R.string.ui_check_by_date_1_s, pair.dates.size), 13f, teal, true))
                         setOnClickListener {
                             detail(a, pair.label, pair.dates, listOf(pair.input, pair.rating))
                         }
@@ -191,13 +191,13 @@ object Insights {
             val sparse = pairs.filterNot { it.available }
             if (sparse.isNotEmpty()) {
                 panel.addView(
-                    text("Недостаточно данных", 15f, bold = true).apply {
+                    text(a.getString(R.string.ui_not_enough_data), 15f, bold = true).apply {
                         setPadding(0, dp(12), 0, 0)
                     }
                 )
                 panel.addView(
                     text(
-                        sparse.joinToString("\n") { it.label + " · " + it.dates.size + " дн." },
+                        sparse.joinToString("\n") { it.label + " · " + it.dates.size + a.getString(R.string.ui_days_3) },
                         14f,
                         muted,
                     )
@@ -205,15 +205,15 @@ object Insights {
             }
             panel.addView(
                 text(
-                    "Делим дни по длительности сна или числу шагов на две близкие по размеру группы. Одинаковые значения остаются вместе. Для каждой группы показана средняя самооценка за день.",
+                    a.getString(R.string.ui_we_split_days_into_two_groups),
                     13f,
                     muted,
                 )
             )
             AlertDialog.Builder(a)
-                .setTitle("Личные закономерности")
+                .setTitle(a.getString(R.string.ui_personal_patterns))
                 .setView(ScrollView(a).apply { addView(panel) })
-                .setNegativeButton("Закрыть", null)
+                .setNegativeButton(a.getString(R.string.ui_close), null)
                 .show()
         }
 
@@ -225,21 +225,20 @@ object Insights {
             val c = column().apply { setPadding(dp(18), dp(4), dp(18), dp(16)) }
             val dialog =
                 AlertDialog.Builder(a)
-                    .setTitle("Моя динамика")
+                    .setTitle(a.getString(R.string.ui_trends_2))
                     .setView(ScrollView(a).apply { addView(c) })
-                    .setNegativeButton("Закрыть", null)
+                    .setNegativeButton(a.getString(R.string.ui_close), null)
                     .create()
             val period = row()
             for (n in listOf(7, 30, 90)) period.addView(
-                button("$n дн.", days == n) {
+                button(a.getString(R.string.ui_1_s_days, n), days == n) {
                     dialog.dismiss()
                     show(a, n, visibleOnly)
                 },
                 LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) },
             )
             c.addView(period)
-            c.addView(text("Средние за период · " + data.period(), 15f, muted, true))
-            c.addView(button("Личные закономерности  ›") { relations(a, data) })
+            c.addView(text(a.getString(R.string.ui_averages_for) + data.period(), 15f, muted, true))
             val series = data.populated()
             if (series.isEmpty()) c.addView(text(data.summary()))
             for (group in series.chunked(2)) {
@@ -264,26 +263,29 @@ object Insights {
                     .map { it.optString("date") }
                     .distinct()
             if (activity.isNotEmpty() && series.isNotEmpty())
-                c.addView(text("Дней с занятиями · ${activity.size}", 16f, bold = true))
+                c.addView(text(a.getString(R.string.ui_days_with_activity_1_s, activity.size), 16f, bold = true))
+            if(series.isNotEmpty()) {
+            c.addView(button(a.getString(R.string.ui_personal_patterns_2)) { relations(a, data) })
             c.addView(
                 text(
-                    "Нажмите на показатель, чтобы увидеть даты и источники. На графике слева направо идут дни периода. Точка означает пропуск, короткая зелёная черта означает ноль.",
+                    a.getString(R.string.ui_tap_a_value_for_dates_and),
                     13f,
                     muted,
                 )
             )
             c.addView(
                 text(
-                    "Сравниваем с предыдущим периодом, если в каждом есть хотя бы три дня с данными. Для сна и шагов берём наибольшее значение за день, с приоритетом ручных записей. Самооценки за день усредняем.",
+                    a.getString(R.string.ui_a_comparison_needs_three_recorded_days),
                     13f,
                     muted,
                 )
             )
 
+            }
             if (!visibleOnly || enabled("mind")) {
-                c.addView(text("Как вы сейчас?", 19f, bold = true))
+                c.addView(text(a.getString(R.string.ui_how_do_you_feel), 19f, bold = true))
                 for (kind in listOf("energy", "stress")) {
-                    c.addView(text(kindLabel(kind) + " · от 1 до 5", 14f))
+                    c.addView(text(kindLabel(kind) + a.getString(R.string.ui_from_1_to_5), 14f))
                     val r = row()
                     val last =
                         rows.lastOrNull {
@@ -297,19 +299,19 @@ object Insights {
                                         .put("title", kindLabel(kind))
                                         .put("value", n)
                                         .put("unit", "/ 5")
-                                        .put("source", "Самооценка")
+                                        .put("source", a.getString(R.string.ui_self_report))
                                 )
                                 dialog.dismiss()
                                 refresh()
                                 show(a, days, visibleOnly)
                             }
-                            .apply { contentDescription = "${kindLabel(kind)} $n из 5" },
+                            .apply { contentDescription = a.getString(R.string.ui_1_s_2_s_out_of, kindLabel(kind),n) },
                         LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) },
                     )
                     c.addView(r)
                 }
                 c.addView(
-                    button("Сделать паузу") {
+                    button(a.getString(R.string.ui_take_a_break)) {
                         dialog.dismiss()
                         timer()
                     }
@@ -324,7 +326,7 @@ class QuietPractice(private val a: MainActivity) {
     fun show() =
         with(a) {
             val prefs = getSharedPreferences("settings", 0)
-            val options = listOf(1 to "Выдохнуть", 3 to "Собраться", 5 to "Тишина")
+            val options = listOf(1 to a.getString(R.string.ui_exhale), 3 to a.getString(R.string.ui_focus), 5 to a.getString(R.string.ui_stillness))
             val form = column().apply { setPadding(dp(18), dp(8), dp(18), dp(18)) }
             val label = text("", 43f, bold = true).apply { gravity = Gravity.CENTER }
             val hint =
@@ -338,9 +340,9 @@ class QuietPractice(private val a: MainActivity) {
             form.addView(hint)
             val dialog =
                 AlertDialog.Builder(a)
-                    .setTitle("Тихая пауза")
+                    .setTitle(a.getString(R.string.ui_a_quiet_pause))
                     .setView(form)
-                    .setNegativeButton("Завершить", null)
+                    .setNegativeButton(a.getString(R.string.ui_finish), null)
                     .create()
             var clock: CountDownTimer? = null
             fun start(n: Int) {
@@ -349,16 +351,16 @@ class QuietPractice(private val a: MainActivity) {
                 choice.removeAllViews()
                 options.forEach { (m, title) ->
                     choice.addView(
-                        button("$m мин", m == n) { start(m) }
-                            .apply { contentDescription = "$title · $m мин" },
+                        button(a.getString(R.string.ui_1_s_min, m), m == n) { start(m) }
+                            .apply { contentDescription = a.getString(R.string.ui_1_s_2_s_min, title,m) },
                         LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(5) },
                     )
                 }
                 hint.text =
                     when (n) {
-                        1 -> "Выдохнуть\nДышите как удобно. Можно расслабить плечи."
-                        3 -> "Собраться\nЗаметьте опору под ногами, звуки и свет вокруг."
-                        else -> "Тишина\nПобудьте здесь в своём темпе."
+                        1 -> a.getString(R.string.ui_exhale_nbreathe_at_your_own_pace)
+                        3 -> a.getString(R.string.ui_focus_nnotice_the_ground_underfoot_the)
+                        else -> a.getString(R.string.ui_stillness_nstay_here_for_a_moment)
                     }
                 clock =
                     object : CountDownTimer(n * 60000L, 500) {
@@ -368,18 +370,18 @@ class QuietPractice(private val a: MainActivity) {
                             }
 
                             override fun onFinish() {
-                                label.text = "Готово"
-                                hint.text = "Как вы сейчас? Ответ можно пропустить."
+                                label.text = a.getString(R.string.ui_done_2)
+                                hint.text = a.getString(R.string.ui_how_do_you_feel_now_you)
                                 choice.removeAllViews()
-                                for (response in listOf("Легче", "Так же", "Тяжелее")) choice
+                                for (response in listOf(a.getString(R.string.ui_better), a.getString(R.string.ui_the_same), a.getString(R.string.ui_worse))) choice
                                     .addView(
                                         button(response) {
                                             store.put(
                                                 JSONObject()
                                                     .put("kind", "practice")
-                                                    .put("title", "Пауза · $n мин")
+                                                    .put("title", a.getString(R.string.ui_pause_1_s_min, n))
                                                     .put("note", response)
-                                                    .put("source", "Самооценка")
+                                                    .put("source", a.getString(R.string.ui_self_report))
                                             )
                                             dialog.dismiss()
                                             refresh()
