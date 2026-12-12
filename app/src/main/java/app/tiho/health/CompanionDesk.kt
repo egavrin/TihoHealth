@@ -717,16 +717,363 @@ class CompanionDesk(private val a: MainActivity) {
     private var resumeClip = false
     private var temporaryTurn: Pair<String, String>? = null
 
-    private fun sayHere(value: String) {
-        val answer =
-            if ('?' in value)
-                "Без OpenAI я могу ответить по вашим записям о сне, неделе и ближайших делах. Иначе можем просто поговорить."
-            else "Только в беседе. В дневник ничего не добавлено."
-        temporaryTurn = if (state.addLocalTurn(value, answer)) null else value to answer
-        state.draft(false, "")
+    private var lastPlan: LocalIntake? = null
+    private var lastMessage: String? = null
+    private var pendingAnswer: Job? = null
+    private var answeringId: String? = null
+
+    internal fun draftText() = state.read(false, "draft")
+
+    internal fun editDraft(value: String) {
+        if (value != draftText()) {
+            if (captureReview.active) captureReview.clear()
+            state.draft(false, value)
+        }
+    }
+
+    internal fun attachDocument() {
+        if (recorder != null) return
+        a.labs.importDocument()
+    }
+
+    internal fun focusDocument(id: String, edit: Boolean = false) {
+        if (a.store.records().none { it.optString("id") == id && it.optString("kind") == "labSource" }) return
+        prefs.edit { putString("documentContext", id) }
+        lastPlan = null
+        lastMessage = null
+        focusInput = edit
+        if (recorder == null && transcription == null) open(false)
+    }
+
+    private fun documentContext(): JSONObject? {
+        val id = prefs.getString("documentContext", null) ?: return null
+        return a.store.records().find { it.optString("kind") == "labSource" && it.optString("id") == id }
+    }
+
+    internal fun submit(value: String) {
+        val raw = value.trim()
+        if (inCommit || recorder != null || transcription != null ||
+            (raw.isBlank() && !hasVoiceDraft()) || value != state.read(false, "draft")) return
+        activeMode = false
+        val doc = documentContext()
+        val clip = state.audio(false)
+        val spoken = clip.isFile
+        val request = if (doc == null) LocalIntake.read(raw, reflecting = reflecting) else null
+        val privateTalk = request?.talkOnly == true || request?.omitFromHistory == true
+        val search = if (doc == null) LocalSkill.documentQuery(raw) else null
+        val skill = if (doc == null && request == null) LocalSkill.match(raw) else null
+        val remember = if (doc == null) LocalSkill.memoryText(raw) else null
+        val question = raw.endsWith("?")
+        val keep = prefs.getBoolean("keepChats", true)
+        if (!spoken && doc == null && (remember != null || search != null || skill != null)) {
+            handleRequest(false, raw)
+            a.updateDock()
+            return
+        }
+        inCommit = true
+        try {
+            a.finishWelcome()
+            val transcribed = prefs.getBoolean("chat.transcribed", false)
+            val skipped = prefs.getInt("chat.transcribed.skip", 0)
+            val transient = privateTalk || (!keep && !spoken)
+            val saved = if (transient) null else {
+                val token = state.sendingToken()
+                val file = if (spoken) persist(clip, "m4a") else null
+                a.store.sendMessage(token, raw, file, doc?.getString("id"), categoryFor(raw))
+            }
+            val savedId = saved?.getString("id")
+            if (saved != null) {
+                a.forgetReceipt()
+                val retryAudio = spoken && clip.renameTo(undoVoice)
+                if (spoken && !retryAudio) clip.delete()
+                state.committed()
+                a.offerUndo(a.getString(R.string.saved_local), discard = { undoVoice.delete() }) {
+                    val current = a.store.records().firstOrNull { it.optString("id") == savedId }
+                    if (current == null || current.optBoolean("userEdited") ||
+                        !a.store.undoCapture(listOf(current))) false
+                    else {
+                        if (answeringId == savedId) pendingAnswer?.cancel()
+                        if (lastMessage == savedId) {
+                            lastMessage = null
+                            lastPlan = null
+                            if (captureReview.sourceId == savedId) captureReview.clear()
+                            temporaryTurn = null
+                        }
+                        if (!hasTextDraft() && !hasVoiceDraft()) {
+                            state.draft(false, value)
+                            if (retryAudio && undoVoice.renameTo(clip)) prefs.edit {
+                                putBoolean("chat.transcribed", transcribed)
+                                putInt("chat.transcribed.skip", skipped)
+                            }
+                            if (doc != null) prefs.edit { putString("documentContext",doc.getString("id")) }
+                        }
+                        true
+                    }
+                }
+            } else {
+                // A person who has disabled retention can still keep individual approved entries.
+                state.draft(false, "")
+                if (spoken) {
+                    // A temporary turn never silently discards the recording.
+                    notice = a.words("Запись осталась в черновике.", "Recording kept as a draft.")
+                }
+                a.refresh()
+            }
+            a.window.insetsController?.hide(WindowInsets.Type.ime())
+            active?.window?.insetsController?.hide(WindowInsets.Type.ime())
+            temporaryTurn = if (saved == null) raw to "" else null
+            lastMessage = savedId
+            lastPlan = request
+            reflecting = request?.talkOnly == true
+            focusInput = false
+            if (request?.changedPlans == true) focus.pauseForNow()
+            if (request != null && !request.replyOnly) {
+                if (savedId == null) state.draft(false,raw)
+                captureReview.begin(request,raw.takeIf { savedId != null }, savedId)
+                open(false)
+            } else {
+                captureReview.clear()
+                if (doc != null) prefs.edit { putString("documentContext",doc.getString("id")) }
+                open(false)
+                if (question && request == null && saved != null) {
+                    if (doc != null) answerDocument(doc, saved)
+                    else Vault(a).read()?.let { answerMessage(saved, it) }
+                }
+            }
+        } catch (_: Exception) {
+            a.store.purgeUnusedMedia()
+            a.toast(a.words("Не удалось сохранить. Проверьте свободное место.", "Could not save. Check available storage."))
+        } finally {
+            inCommit = false
+        }
+    }
+
+    private fun answerMessage(row: JSONObject, key: String) {
+        if (pendingAnswer?.isActive == true) return
+        val id = row.getString("id")
+        val question = row.getString("originalText")
+        val hints = if (memory.include && memoryEnabled) memory.context().take(3100) else ""
+        val input = listOf(question, hints).filter { it.isNotBlank() }.joinToString("\n\n")
+        val instruction = a.words(
+            "Коротко ответь по-русски на вопрос о повседневной жизни. Не выдумывай сведения дневника. Не ставь диагноз, не назначай анализы или лечение. Для медицинского вопроса помоги подготовить вопросы врачу. Не утверждай, что что-то записал.",
+            "Answer a daily journal question briefly in English. Never invent diary facts or claim to have taken an action. Do not diagnose, recommend tests or prescribe treatment. For medical topics help prepare relevant questions for a clinician.")
+        answeringId = id
+        pendingAnswer = a.lifecycleScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val result = withContext(Dispatchers.IO) { Cloud.ask(key, instruction, input.take(8000), null, Cloud.Task.DIARY) }
+                ensureActive()
+                if (Vault(a).read() != key) return@launch
+                val current = a.store.records().firstOrNull { it.optString("id") == id } ?: return@launch
+                if (result.isNotBlank()) a.store.put(current.put("reply", result.trim().take(4000)))
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                if (lastMessage == id) notice = a.words("Ответ не получен. Вопрос сохранён.", "Could not get an answer. Your question is saved.")
+            } finally {
+                if (answeringId == id) {
+                    answeringId = null
+                    pendingAnswer = null
+                    redrawConversation()
+                }
+            }
+        }
+        pendingAnswer?.start()
+        redrawConversation()
+    }
+
+    private fun answerDocument(doc: JSONObject, row: JSONObject) {
+        a.labs.show(query = row.getString("originalText").trimEnd('?'))
+    }
+
+    private fun categoryFor(raw: String): String? {
+        val words = raw.lowercase()
+        return when {
+            '?' in words -> null
+            listOf("спал","спала","сон ", "slept", "sleep").any { it in words } -> "sleep"
+            listOf("обед","завтрак","ужин","lunch","dinner","breakfast").any { it in words } -> "food"
+            listOf("прогул","гулял","walk").any { it in words } -> "movement"
+            else -> null
+        }
+    }
+
+    internal fun redrawConversation() {
+        if (isOpen() && !activeMode && recorder == null && transcription == null && !captureReview.active)
+            open(false)
+    }
+
+    private fun conversation() = with(a) {
+        val sheet = page()
+        val left = column()
+        val side = column()
+        val bottom = column()
+        val draft = MessageBar(a, true)
+        val currentDoc = documentContext()
+        compose = draft.editor
+        val clip = state.audio(false)
+        val recent = store.records().filter { it.has("originalText") || it.optString("kind") == "labSource" }
+        val latest = recent.lastOrNull { it.has("originalText") }
+        val shown = lastMessage?.let { id -> recent.find { it.optString("id") == id } } ?: latest
+        val info = notice
+        if (info != null) {
+            left.addView(text(info, 16f, Paper.pine).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
+            notice = null
+        }
+        val transient = temporaryTurn
+        val question = transient?.first ?: shown?.optString("originalText").orEmpty()
+        val previous = if (transient == null && shown != null && !shown.has("sourceId"))
+            LocalIntake.read(question, java.time.LocalDate.parse(shown.getString("date"))) else null
+        val local = lastPlan?.takeIf { transient != null || shown?.optString("id") == lastMessage }
+            ?: previous?.takeIf { it.replyOnly && it.question != null }
+        if (reflecting) {
+            left.addView(action(words("Выйти из разговора без сохранения","Leave temporary conversation"), R.drawable.ic_return) {
+                reflecting = false
+                temporaryTurn = null
+                lastPlan = null
+                open()
+            })
+        }
+        if (clip.isFile) {
+            audioTools(left, false)
+            if (prefs.getBoolean("chat.transcribed", false))
+                left.addView(text(words("Можно исправить текст до отправки.", "Edit the transcript before sending."),15f,Paper.muted))
+        } else if (currentDoc == null && (shown != null || transient != null)) {
+            val date = shown?.optString("sentAt")?.let { iso ->
+                runCatching { java.time.Instant.parse(iso).atZone(java.time.ZoneId.systemDefault())
+                    .format(java.time.format.DateTimeFormatter.ofPattern("d MMM  ·  HH:mm", resources.configuration.locales[0])) }.getOrNull()
+            }
+            left.addView(eyebrow(if (transient != null) words("Без сохранения","Temporary") else date ?: getString(R.string.diary)))
+            left.addView(text(question.ifBlank {getString(R.string.saved_audio)}, 20f).apply {
+                setTextIsSelectable(true)
+                typeface = android.graphics.Typeface.SERIF
+                setPadding(0,dp(7),0,dp(9))
+            })
+            if (transient == null && shown != null) {
+                shown.optString("audio").takeIf { it.isNotEmpty() }?.let { name ->
+                    val original = File(filesDir, "sources/$name")
+                    left.addView(action(words("Прослушать","Play recording")+" · "+VoiceDraft.stamp(VoiceDraft.duration(original)), R.drawable.ic_play) { listen(original) })
+                }
+                left.addView(categoryButton(shown))
+                val id = shown.getString("id")
+                if (previous != null && !previous.replyOnly &&
+                    store.records().none { it.optString("captureId") == "derived:$id" } && draftText().isBlank()) {
+                    left.addView(action(words("Разобрать сообщение","Review suggestions"), R.drawable.ic_plus) {
+                        captureReview.begin(previous, question, id, java.time.LocalDate.parse(shown.getString("date")))
+                        open()
+                    })
+                }
+            }
+            val reply = shown?.optString("reply").orEmpty()
+            if (local != null) {
+                val facts = LocalReply(a, focus, memory)
+                facts.write(local, left, side)
+                facts.followUp?.let { if (it.parent == null) side.addView(it) }
+            } else if (reply.isNotEmpty() && transient == null) {
+                val rendered = text("", 17f).apply { setTextIsSelectable(true) }
+                markdown.setMarkdown(rendered,reply)
+                left.addView(rendered)
+                left.addView(action(words("Озвучить","Read aloud"), R.drawable.ic_play) { speakAnswer(reply) })
+            } else if (question.endsWith("?") && shown != null && transient == null) {
+                val key = Vault(a).read()
+                if (answeringId == shown.optString("id")) {
+                    left.addView(text(words("Готовлю ответ…","Getting an answer…"),16f,Paper.muted))
+                    left.addView(action(words("Остановить запрос","Stop request"),arrow=false) { pendingAnswer?.cancel() })
+                } else {
+                    left.addView(text(if (key == null) words("Без ключа можно спросить о неделе, сне и делах.", "Offline, ask about this week, sleep or priorities.") else words("Сохранено. Можно запросить ответ по этому сообщению.", "Saved. You can request an answer to this message."),15f,Paper.muted))
+                    left.addView(action(if (key == null) getString(R.string.connect_ai) else words("Спросить OpenAI","Ask OpenAI")) {
+                        withKey { answerMessage(shown, it) }
+                    })
+                }
+            }
+        } else if (currentDoc == null) {
+            left.addView(heading(getString(R.string.welcome_title), 27f))
+            left.addView(text(words("Текст и голос останутся в вашей ленте.", "Your timeline keeps your notes and voice recordings."), 16f, Paper.muted))
+        }
+        val legacy = state.read(false,"answer")
+        if (legacy.isNotBlank() && currentDoc == null && !clip.isFile) {
+            val response = runCatching { JSONObject(legacy) }.getOrNull()
+            if (response != null) {
+                val view = text("",16f)
+                markdown.setMarkdown(view,response.optString("answer"))
+                left.addView(view)
+                if ((response.optJSONArray("records")?.length() ?: 0) > 0)
+                    left.addView(button(words("Проверить записи","Review entries")) { review(response) })
+                val quote = response.optString("memoryQuote")
+                if (quote.isNotBlank() && !memory.contains(quote))
+                    left.addView(action(words("Запомнить","Remember")+" · "+quote) { if (memory.remember(quote)) open() })
+            }
+        }
+        if (currentDoc != null) {
+            documentPanel(currentDoc, left, side)
+        } else if (!clip.isFile && local == null) {
+            val older = recent.asReversed().filter { it.optString("id") != shown?.optString("id") }
+            if (older.isNotEmpty()) {
+                rule(side, 10, 8)
+                side.addView(eyebrow(words("Из ленты","Recent entries")))
+                older.take(4).forEach { r ->
+                    val doc = r.optString("kind") == "labSource"
+                    side.addView(action(r.optString("title").take(72), if (doc) R.drawable.ic_paper else R.drawable.ic_write) {
+                        if (doc) focusDocument(r.getString("id")) else {
+                            lastMessage = r.getString("id")
+                            lastPlan = null
+                            temporaryTurn = null
+                            open()
+                        }
+                    })
+                }
+            }
+            if (side.childCount == 0) {
+                side.addView(eyebrow(words("Можно спросить","Try asking")))
+                for (label in listOf(words("Как прошла неделя?", "How was my week?"), words("Что сейчас важнее?", "What matters now?"))) {
+                    side.addView(action(label) {
+                        if (draftText().isBlank()) {
+                            editDraft(label)
+                            submit(label)
+                        } else draft.editor.append(" $label")
+                    })
+                }
+            }
+        }
+        if (!clip.isFile && currentDoc == null) {
+            rule(side, 8, 4)
+            shortcutsRow(side, words("История", "History") to { history() }, words("Память", "Memory") to { showMemory() })
+            side.addView(action(words("Выбрать данные для OpenAI", "Choose context for OpenAI"),R.drawable.ic_plus) { confirm(false) })
+        }
+        if (!clip.isFile) currentReceipt()?.let { bottom.addView(it) }
+        if (currentDoc != null) {
+            bottom.addView(inkButton(button(currentDoc.optString("title").take(48)) {
+                prefs.edit { remove("documentContext") }
+                open()
+            },R.drawable.ic_paper,R.drawable.ic_close).apply {
+                contentDescription = words("Отвязать документ от вопроса","Remove document from question")
+            })
+        }
+        bottom.addView(draft,LinearLayout.LayoutParams(-1,-2))
+        sheet.display(getString(R.string.diary),AdaptiveColumns(a,left,side,divided=true),::skills,bottom)
+        if (focusInput) sheet.edit(draft.editor)
         focusInput = false
-        open(false)
-        active?.window?.insetsController?.hide(WindowInsets.Type.ime())
+    }
+
+    private fun documentPanel(doc: JSONObject, left: LinearLayout, right: LinearLayout) = with(a) {
+        left.addView(heading(doc.optString("title"),24f))
+        right.addView(action(getString(R.string.open_original),R.drawable.ic_paper) { labs.preview(doc) })
+    }
+
+    private fun categoryButton(row: JSONObject) = with(a) {
+        val kinds = listOf("journal", "sleep","food","movement","care")
+        val labels = arrayOf(words("Заметка","Note"),words("Сон","Sleep"),words("Еда","Food"),words("Движение","Movement"),getString(R.string.care))
+        val selected = kinds.indexOf(row.optString("category")).coerceAtLeast(0)
+        action(labels[selected], R.drawable.ic_write, false) {
+            AlertDialog.Builder(a).setTitle(words("Изменить категорию", "Change category"))
+                .setSingleChoiceItems(labels,selected) { d, i ->
+                    d.dismiss()
+                    val id = row.getString("id")
+                    store.records().find { it.optString("id") == id }?.let {
+                        store.put(it.put("category",kinds[i]).put("userEdited",true))
+                        refresh()
+                        open()
+                    }
+                }.setNegativeButton(R.string.cancel,null).show()
+        }
     }
 
     fun startVoice() {
@@ -749,6 +1096,7 @@ class CompanionDesk(private val a: MainActivity) {
                 if (active === next) {
                     cancelTranscription()
                     if (recorder != null) endRecording()
+                    if (captureReview.sourceId != null && !a.isChangingConfigurations) captureReview.clear()
                     if (!activeMode && captureReview.active && !hasVoiceDraft()) {
                         val plan = captureReview.plan(state.read(false, "draft"))
                         if (plan?.replyOnly == true) {
@@ -758,7 +1106,10 @@ class CompanionDesk(private val a: MainActivity) {
                         }
                     }
                     active = null
+                    if (!hasVoiceDraft() && !hasTextDraft()) reflecting = false
                     temporaryTurn = null
+                    lastMessage = null
+                    lastPlan = null
                     compose = null
                     focusInput = false
                     notice = null
@@ -837,7 +1188,7 @@ class CompanionDesk(private val a: MainActivity) {
             denied = {
                 if (active === window && isOpen()) {
                     notice =
-                        "Микрофон выключен. Можно написать текст или разрешить доступ в настройках Android."
+                        a.getString(R.string.no_mic)
                     open(food)
                 }
             },
@@ -855,14 +1206,15 @@ class CompanionDesk(private val a: MainActivity) {
                 window.recording(
                     voice,
                     when (mode) {
-                        VoiceDraft.Take.NEW -> "Идёт запись"
+                        VoiceDraft.Take.NEW -> a.words("Идёт запись","Recording")
                         VoiceDraft.Take.APPEND -> "Продолжение записи"
                         VoiceDraft.Take.REPLACE -> "Новая запись"
                     },
                     { stopRecording(automatic) },
+                    titleBar = a.getString(R.string.diary),
                     onStopHint =
                         when {
-                            !automatic -> "Только на телефоне"
+                            !automatic -> a.words("Только на телефоне","On this device only")
                             mode == VoiceDraft.Take.APPEND ->
                                 "При остановке в OpenAI уйдёт только продолжение"
                             else -> "При остановке в OpenAI уйдёт только новая запись"
@@ -944,15 +1296,7 @@ class CompanionDesk(private val a: MainActivity) {
                         state.draft(food, next)
                         prefs.edit { putBoolean(transcribedKey, true).remove(skipKey) }
                         if (!food) captureReview.clear()
-                        val proposal =
-                            if (!food && automatic && draft.isBlank() && !reflecting)
-                                LocalIntake.read(next)
-                            else null
-                        if (proposal != null && !proposal.changedPlans && !proposal.talkOnly) {
-                            // Review only. The transcript cannot send context, store memories or
-                            // create an alarm.
-                            captureReview.begin(proposal)
-                        } else notice = "Проверьте текст. Запись осталась на телефоне."
+                        notice = a.words("Проверьте текст. Запись осталась на телефоне.", "Review the text. The recording is still on your device.")
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -996,7 +1340,13 @@ class CompanionDesk(private val a: MainActivity) {
         val skipped = prefs.getInt(skipKey, 0)
         try {
             val file = if (keepAudio && hadAudio) persist(audio, "m4a") else null
-            val rows = a.store.saveCapture(token, notes, request, file)
+            val source = captureReview.sourceId
+            if (source != null && a.store.records().none { it.optString("id") == source }) {
+                captureReview.clear()
+                open()
+                return
+            }
+            val rows = a.store.saveCapture(source?.let { "derived:$it" } ?: token, notes, request, file, source)
             a.forgetReceipt()
             val savedVoice = hadAudio && audio.renameTo(undoVoice)
             // The text-only choice must not strand the original sound as a new draft.
@@ -1014,7 +1364,7 @@ class CompanionDesk(private val a: MainActivity) {
                 discard = { undoVoice.delete() },
             ) {
                 if (a.store.undoCapture(rows)) {
-                    if (!hasVoiceDraft() && !hasTextDraft()) {
+                    if (source == null && !hasVoiceDraft() && !hasTextDraft()) {
                         state.draft(false, draft)
                         if (savedVoice && undoVoice.renameTo(state.audio(false)))
                             prefs
@@ -1229,7 +1579,38 @@ class CompanionDesk(private val a: MainActivity) {
             c.addView(controls)
         }
 
-    private fun showLocal(raw: String, plan: LocalIntake, sent: Boolean) {
+    private fun editProposals(raw: String, id: String) {
+        val row = a.store.records().find { it.optString("id") == id } ?: return
+        val parent = area()
+        val value = a.input(parent, a.words("Для отдельных записей","For separate entries"), raw, true)
+        AlertDialog.Builder(a)
+            .setTitle(a.words("Текст для разбора","Text for review"))
+            .setMessage(a.words("Исходное сообщение не изменится.","Your original message will stay unchanged."))
+            .setView(parent)
+            .setPositiveButton(a.words("Разобрать","Review")) { _, _ ->
+                val next = value.text.toString().trim()
+                val day = java.time.LocalDate.parse(row.getString("date"))
+                val plan = LocalIntake.read(next, day)
+                if (plan != null && !plan.replyOnly) captureReview.begin(plan,next,id,day)
+                else {
+                    captureReview.clear()
+                    notice = a.words("Отдельных действий нет.","No separate actions found.")
+                }
+                open()
+            }
+            .setNegativeButton(R.string.cancel,null).show()
+    }
+
+    internal fun revisit(row: JSONObject) {
+        prefs.edit { remove("documentContext") }
+        captureReview.clear()
+        lastMessage = row.getString("id")
+        lastPlan = null
+        temporaryTurn = null
+        open()
+    }
+
+    private fun showLocal(raw: String, plan: LocalIntake) {
         val dialog = page()
         notice?.let {
             a.toast(it)
@@ -1247,8 +1628,12 @@ class CompanionDesk(private val a: MainActivity) {
                 plan,
                 clip,
                 edit = {
-                    captureReview.clear()
-                    write()
+                    val source = captureReview.sourceId
+                    if (source != null) editProposals(raw,source)
+                    else {
+                        captureReview.clear()
+                        write()
+                    }
                 },
                 close = { dialog.dismiss() },
                 another = { talkOnly ->
@@ -1260,20 +1645,13 @@ class CompanionDesk(private val a: MainActivity) {
                 refresh = { open(false) },
                 remember = ::showMemory,
                 bottom = { footer = it },
-                answered = { answer ->
-                    if (sent) {
-                        temporaryTurn =
-                            if (!plan.omitFromHistory && state.addLocalTurn(raw, answer)) null
-                            else raw to answer
-                    }
-                },
                 commit = { id, items, request -> approveCapture(id, items, request) },
             )
-        dialog.display("Диалог", view, ::skills, footer)
+        dialog.display(a.getString(R.string.diary), view, ::skills, footer)
         dialog.window?.insetsController?.hide(WindowInsets.Type.ime())
     }
 
-    fun open(food: Boolean = false, sent: Boolean = false) {
+    fun open(food: Boolean = false) {
         if (recorder != null || a.isFinishing || a.isDestroyed) return
         activeMode = food
         prefs.edit { putBoolean("food", food) }
@@ -1282,98 +1660,33 @@ class CompanionDesk(private val a: MainActivity) {
             val plan = captureReview.plan(rawDraft)
             if (plan != null) {
                 focusInput = false
-                showLocal(rawDraft, plan, sent)
+                showLocal(captureReview.submitted ?: rawDraft, plan)
                 return
             }
             captureReview.clear()
+        }
+        if (!food) {
+            conversation()
+            return
         }
         val c = a.column()
         val side = a.column()
         val withAudio = audio.exists()
         notice?.let {
-            c.addView(
-                a.text(it, 15f, Paper.pine).apply {
-                    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-                }
-            )
+            c.addView(a.text(it, 15f, Paper.pine))
             notice = null
         }
-        if (!food && reflecting) {
-            c.addView(a.eyebrow("Без записей и задач"))
-            c.addView(
-                a.action("К обычному диалогу", R.drawable.ic_return) {
-                    reflecting = false
-                    write()
-                }
-            )
-        }
-        if (withAudio) audioTools(c, food)
-        val thread = state.read(food, "thread")
-        val local = if (food) null else temporaryTurn
-        val raw = if (local == null) state.read(food, "answer") else ""
-        val parsed =
-            raw.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
-        val reply = parsed?.optString("answer").orEmpty()
-        val latest =
-            local?.first
-                ?: thread.substringAfterLast("Вы · ", "").substringBefore("\nТихо · ").trim()
-
-        if (!food && thread.contains("\nВы · ")) {
-            c.addView(
-                link("Ранее в этой беседе  ›") {
-                    val transcript = a.text("", 16f).apply { setTextIsSelectable(true) }
-                    markdown.setMarkdown(
-                        transcript,
-                        thread.replace("\nВы · ", "\n\nВы · ").replace("\nТихо · ", "\n\nТихо · "),
-                    )
-                    val panel = area().apply { addView(transcript) }
-                    AlertDialog.Builder(a)
-                        .setTitle("Вся беседа")
-                        .setView(ScrollView(a).apply { addView(panel) })
-                        .setNegativeButton("Закрыть", null)
-                        .show()
-                }
-            )
-        }
-        if (!food && latest.isNotBlank()) {
-            val last = a.text(latest.take(450), 14f, Paper.pine)
-            last.background = a.bg(Paper.faint, 16)
-            last.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8))
-            c.addView(last)
-        }
-        val response =
-            local?.second ?: reply.ifBlank { thread.substringAfterLast("\nТихо · ", "").take(650) }
+        if (withAudio) audioTools(c, true)
+        val parsed = runCatching { JSONObject(state.read(true, "answer")) }.getOrNull()
+        val response = parsed?.optString("answer").orEmpty()
         if (response.isNotBlank()) {
-            val bubble =
-                a.text("", 16f).apply {
-                    setPadding(a.dp(4), a.dp(8), a.dp(4), a.dp(6))
-                    setTextIsSelectable(true)
-                }
+            val bubble = a.text("",16f).apply { setTextIsSelectable(true) }
             markdown.setMarkdown(bubble, response)
             c.addView(bubble)
             if (parsed != null && (parsed.optJSONArray("records")?.length() ?: 0) > 0)
-                c.addView(a.button("Проверить записи", true) { review(parsed) })
-            if (!food && parsed != null) {
-                val suggestion = parsed.optString("memoryQuote")
-                if (suggestion.isNotBlank() && !memory.contains(suggestion)) {
-                    c.addView(
-                        a.button("Запомнить · $suggestion") {
-                            if (memory.remember(suggestion)) open(false)
-                        }
-                    )
-                }
-                val skill = LocalSkill.entries.firstOrNull { it.name == parsed.optString("skill") }
-                if (skill != null) c.addView(a.button(skill.label) { performSkill(skill) })
-            }
-            if (food) c.addView(a.button("Озвучить") { a.speakAnswer(response) })
-            else
-                shortcutsRow(
-                    c,
-                    "Озвучить" to { if (recorder == null) a.speakAnswer(response) },
-                    "Новая беседа" to { if (recorder == null) newChat(false) },
-                )
+                c.addView(a.button(a.words("Проверить записи","Review entries"), true) { review(parsed) })
+            c.addView(a.action(a.words("Озвучить","Read aloud"),R.drawable.ic_play){ a.speakAnswer(response) })
         }
-        if (food) {
             if (picture.exists()) {
                 c.addView(
                     ImageView(a).apply {
@@ -1406,7 +1719,6 @@ class CompanionDesk(private val a: MainActivity) {
                     }
                 )
             }
-        }
         if (withAudio)
             c.addView(
                 a.heading(
@@ -1415,16 +1727,9 @@ class CompanionDesk(private val a: MainActivity) {
                     21f,
                 )
             )
-        else if (!food && thread.isBlank() && rawDraft.isBlank())
-            c.addView(a.heading("Что у вас на уме?", 26f))
         val box =
             EditText(a).apply {
-                hint =
-                    when {
-                        food -> "Что на тарелке? Уточните порцию"
-                        thread.isBlank() -> "Напишите или задайте вопрос"
-                        else -> "Продолжите разговор"
-                    }
+                hint = a.words("Что на тарелке? Уточните порцию","What’s on your plate? Include portion size")
                 setText(rawDraft)
                 setTextColor(Paper.ink)
                 setHintTextColor(Paper.muted)
@@ -1443,190 +1748,18 @@ class CompanionDesk(private val a: MainActivity) {
             }
         compose = box
         c.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = a.dp(8) })
-        val contextHint = a.text("", 14f, Paper.muted).apply { gravity = Gravity.CENTER_HORIZONTAL }
-        val extra = a.column()
-        val localSave =
-            if (food) "Сохранить блюдо без AI"
-            else if (withAudio) "Сохранить с аудио" else "В дневник"
-        fun plan(value: String) =
-            when {
-                food -> null
-                reflecting -> LocalIntake.read(value, reflecting = true)
-                LocalSkill.memoryText(value) != null || LocalSkill.documentQuery(value) != null ->
-                    null
-                else -> LocalIntake.read(value)
-            }
-        fun ask() {
-            val draft = box.text.toString().trim()
-            if (draft.isEmpty() && !(food && picture.exists())) {
-                a.toast("Сначала напишите сообщение")
-            } else if (food && picture.exists()) confirm(true) else handleRequest(food, draft)
-        }
-        fun analyze(request: LocalIntake) {
-            if (request.changedPlans) focus.pauseForNow()
-            temporaryTurn = null
-            captureReview.begin(request)
-            open(false, sent = true)
-        }
-        fun plain(value: String) =
-            !food &&
-                value.isNotBlank() &&
-                LocalSkill.match(value) == null &&
-                LocalSkill.documentQuery(value) == null &&
-                LocalSkill.memoryText(value) == null
-        var offered: Pair<String, java.time.Instant>? = null
-        val messageToken = UUID.randomUUID().toString()
-        val primary =
-            a.button("Отправить", true) {
-                if (recorder != null) return@button
-                val value = box.text.toString().trim()
-                val detected = plan(value)
-                val alarm = if (withAudio) null else captureReview.directReminder(detected)
-                when {
-                    alarm != null && alarm == offered ->
-                        approveCapture(messageToken, emptyList(), alarm)
-                    detected != null -> analyze(detected)
-                    value.isBlank() && !food && withAudio -> saveLocal(false)
-                    plain(value) -> sayHere(value)
-                    else -> ask()
-                }
-            }
+        val contextHint = a.text(a.words("Можно сохранить на телефоне или спросить OpenAI.","Save on this device or ask OpenAI."),14f,Paper.muted)
         val buttons = a.row().apply { gravity = Gravity.CENTER_VERTICAL }
-        if (!withAudio) {
-            // Leave enough room for the primary verb at 200% font scale on the cover.
-            val microphone =
-                if (a.resources.configuration.fontScale > 1.35f) {
-                    a.iconAction("Голос", R.drawable.ic_talk) { record() }
-                        .apply { background = a.surface(Paper.faint, 25) }
-                } else {
-                    a.inkButton(a.button("Голос") { record() }, R.drawable.ic_talk).apply {
-                        setPadding(a.dp(9), a.dp(6), a.dp(9), a.dp(6))
-                        compoundDrawablePadding = a.dp(5)
-                    }
-                }
-            buttons.addView(
-                microphone,
-                LinearLayout.LayoutParams(-2, -2).apply { marginEnd = a.dp(7) },
-            )
-        }
-        buttons.addView(primary, LinearLayout.LayoutParams(0, -2, 1f))
-        c.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = a.dp(10) })
+        if (!withAudio)
+            buttons.addView(a.iconAction(a.getString(R.string.talk),R.drawable.ic_talk){ record() })
+        buttons.addView(a.button(a.words("Сохранить блюдо","Save meal"),true){ saveLocal(true) },LinearLayout.LayoutParams(0,-2,1f))
+        c.addView(buttons)
         c.addView(contextHint)
-        if (!food || !picture.exists()) writeContext(c, food)
-        val manual = link(localSave) { saveLocal(food) }
-        val cloud =
-            link("Обсудить в OpenAI") {
-                val query = box.text.toString().trim()
-                if (query.isNotBlank())
-                    a.withKey { key ->
-                        send(
-                            key,
-                            query,
-                            autoFacts(food),
-                            null,
-                            food,
-                            previousEnabled && prior(food).isNotBlank(),
-                            original = if (food) null else query,
-                        )
-                    }
-            }
-        extra.addView(manual)
-        extra.addView(cloud)
-        c.addView(extra)
-        fun update(value: String) {
-            val skill = if (food) null else LocalSkill.match(value)
-            val search = !food && !reflecting && LocalSkill.documentQuery(value) != null
-            val remember = !food && !reflecting && LocalSkill.memoryText(value) != null
-            val intake = plan(value)
-            val blank = value.isBlank()
-            val saveAudio = !food && blank && withAudio
-            val sendLocal = intake == null && plain(value)
-            val direct = if (withAudio) null else captureReview.directReminder(intake)
-            offered = direct
-            primary.text =
-                when {
-                    remember -> "Запомнить"
-                    search -> "Найти на телефоне"
-                    direct != null -> "Напомнить в ${intake?.reminder?.time}"
-                    intake != null -> intake.button
-                    skill != null -> skill.label
-                    food && picture.exists() -> "Фото и текст"
-                    saveAudio -> "Сохранить с аудио"
-                    sendLocal -> "Отправить"
-                    blank && !food -> "Написать"
-                    else -> "Спросить OpenAI"
-                }
-            primary.visibility = if (blank && !food && !withAudio) View.GONE else View.VISIBLE
-            primary.isEnabled = !blank || (food && picture.exists()) || withAudio
-            primary.alpha = if (primary.isEnabled) 1f else .5f
-            contextHint.text =
-                when {
-                    remember ->
-                        if (memory.include) "Подсказка добавится к следующим запросам."
-                        else "Сохранится только на телефоне."
-                    intake?.question != null && !focus.scope -> "Ответы по записям выключены."
-                    direct != null ->
-                        "${a.dateLabel(intake?.reminder?.date.toString())} · ${direct.first}. Время примерное."
-                    intake != null -> intake.hint
-                    search || skill != null -> "На телефоне, без отправки в сеть"
-                    saveAudio -> "Без отправки в сеть"
-                    sendLocal ->
-                        if (prefs.getBoolean("keepChats", true)) "Только в беседу на телефоне"
-                        else "До выхода из диалога · история выключена"
-                    food && picture.exists() -> "Перед отправкой в OpenAI можно убрать вложение."
-                    blank -> "На телефоне, пока вы не выберете OpenAI."
-                    prior(food).isNotBlank() || (!food && memory.include) ->
-                        "Можно изменить контекст перед отправкой в OpenAI."
-                    else -> "В OpenAI уйдёт только текст сообщения."
-                }
-            manual.visibility =
-                if (!saveAudio && (!blank || withAudio || food)) View.VISIBLE else View.GONE
-            cloud.visibility =
-                if (!blank && (sendLocal || intake != null)) View.VISIBLE else View.GONE
-            if (cloud.visibility == View.VISIBLE)
-                cloud.text =
-                    if (autoFacts(food).isNotEmpty()) "Текст и контекст в OpenAI"
-                    else "Обсудить текст в OpenAI"
-        }
-        box.doAfterTextChanged { edit ->
-            val value = edit.toString()
-            state.draft(food, value)
-            update(value)
-        }
-        update(box.text.toString())
-        if (!food) {
-            if (thread.isBlank() && !withAudio && !reflecting) {
-                side.addView(a.eyebrow("Можно спросить"))
-                fun example(label: String) {
-                    side.addView(
-                        a.action(label) {
-                            if (box.text.isNotBlank()) {
-                                box.append(if (box.text.endsWith(' ')) label else " $label")
-                                return@action
-                            }
-                            box.setText(label)
-                            analyze(requireNotNull(LocalIntake.read(label)))
-                        }
-                    )
-                }
-                example("Как прошла неделя?")
-                example("Что мне сейчас важнее?")
-                side.addView(a.action("Вопросы о дне", R.drawable.ic_book) { questions() })
-            }
-            a.rule(side, 10, 6)
-            shortcutsRow(
-                side,
-                "Навыки" to { skills() },
-                "Беседы" to { history() },
-                (if (memory.count == 0) "Память" else "Память · ${memory.count}") to
-                    {
-                        showMemory()
-                    },
-            )
-            side.addView(a.action("Прикрепить данные", R.drawable.ic_plus) { confirm(false) })
-            if (thread.isBlank() && (rawDraft.isNotBlank() || withAudio))
-                side.addView(link("Очистить черновик") { newChat(false) })
-        } else {
+        c.addView(a.action(a.words("Спросить OpenAI","Ask OpenAI")) {
+            if (picture.exists()) confirm(true) else handleRequest(true,box.text.toString().trim())
+        })
+        box.doAfterTextChanged { state.draft(true, it.toString()) }
+        if (!picture.exists()) writeContext(c, true)
             pair(side, "Камера", "Галерея", { photo(false, false) }, { photo(false, true) })
             shortcutsRow(
                 side,
@@ -1636,13 +1769,8 @@ class CompanionDesk(private val a: MainActivity) {
             if (!picture.exists())
                 side.addView(a.action("Прикрепить данные", R.drawable.ic_plus) { confirm(true) })
             shortcutsRow(side, "В диалог" to { open(false) }, "Очистить" to { newChat(true) })
-        }
         val desk = page()
-        desk.display(
-            if (food) "Моя еда" else "Диалог",
-            AdaptiveColumns(a, c, side, divided = true),
-            if (food) null else ::skills,
-        )
+        desk.display(a.words("Моя еда","My meal"),AdaptiveColumns(a, c, side, divided = true))
         desk.followEditor(box, buttons, contextHint)
         if (focusInput) desk.edit(box)
         focusInput = false

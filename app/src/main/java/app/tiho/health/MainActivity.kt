@@ -66,6 +66,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private var page = 0
+    internal fun finishWelcome() {
+        if (!prefs.getBoolean("welcomeSeen", false)) prefs.edit().putBoolean("welcomeSeen", true).apply()
+    }
+    private val welcoming get() = !prefs.getBoolean("welcomeSeen", false)
+
     private val ink = Paper.ink
     private val muted = Paper.muted
     private val cream = Paper.page
@@ -147,7 +152,12 @@ class MainActivity : ComponentActivity() {
         }
         // Undo belongs to the live receipt. A killed process cannot offer it again.
         assistant.discardUndoAudio()
-        store = Store(this)
+        store = Store.shared(this)
+        if (!prefs.contains("welcomeSeen")) {
+            val pkg = packageManager.getPackageInfo(packageName, 0)
+            if (pkg.firstInstallTime != pkg.lastUpdateTime || store.records().isNotEmpty() || Vault(this).read() != null)
+                finishWelcome()
+        }
         if (savedInstanceState == null) Reminders.resume(this, store)
         store.purgeUnusedMedia()
         val lightBars =
@@ -468,6 +478,8 @@ class MainActivity : ComponentActivity() {
         receipt = null
     }
 
+    internal fun currentReceipt() = receipt?.let { receiptBar(it) }
+
     private fun receiptBar(r: Receipt) =
         row().apply {
             background = bg(Paper.faint, 16)
@@ -475,12 +487,13 @@ class MainActivity : ComponentActivity() {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             addView(text(r.label, 15f, Paper.ink, true), LinearLayout.LayoutParams(0, -2, 1f))
             addView(
-                action("Отменить", arrow = false) {
+                action(getString(R.string.undo), arrow = false) {
                     if (receipt !== r) return@action
                     receipt = null
                     val ok = runCatching { r.undo() }.getOrDefault(false)
                     r.discard()
                     render()
+                    if (assistant.isOpen()) assistant.open()
                     toast(
                         if (ok) "Сохранение отменено"
                         else "Запись уже изменилась. Откройте её в ленте."
@@ -494,6 +507,7 @@ class MainActivity : ComponentActivity() {
                         receipt = null
                         r.discard()
                         render()
+                        if (assistant.isOpen()) assistant.open()
                     }
                 }
             )
@@ -529,6 +543,7 @@ class MainActivity : ComponentActivity() {
                     pageScroll?.smoothScrollTo(0, 0)
                     if (page == 1) timelinePosition.toStart()
                 } else {
+                    finishWelcome()
                     page = destination
                     render()
                 }
@@ -572,45 +587,25 @@ class MainActivity : ComponentActivity() {
         val now = LocalDate.now()
         val records = store.records().filter { enabled(domain(it)) }
         val imprint = row()
-        val brand = heading("Тихо", 23f)
-        val mealLabel = action("Мои блюда", R.drawable.ic_diet, false) { meals() }
-        val cameraWidth = if (assistant.fastPhoto()) dp(95) else dp(48)
-        val mealIcon = iconAction("Мои блюда", R.drawable.ic_diet) { meals() }
-        val needed =
-            brand.paint.measureText("Тихо") +
-                mealLabel.paint.measureText("Мои блюда") +
-                mealLabel.compoundPaddingLeft +
-                mealLabel.compoundPaddingRight +
-                cameraWidth +
-                dp(8)
-        fun fit(width: Int) {
-            val small = width < needed
-            mealIcon.visibility = if (small) View.VISIBLE else View.GONE
-            mealLabel.visibility = if (small) View.GONE else View.VISIBLE
-        }
+        val brand = heading(getString(R.string.app_name), 23f)
         imprint.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        if (welcoming) {
+            if (resources.configuration.fontScale <= 1.32f) {
+                imprint.addView(languageRow(), LinearLayout.LayoutParams(-2, -2))
+                body.addView(imprint)
+            } else body.addView(languageRow())
+            welcome(body)
+            return
+        }
+        imprint.addView(iconAction(getString(R.string.diary), R.drawable.ic_book) { assistant.open() })
+        if (enabled("care")) imprint.addView(iconAction(getString(R.string.documents), R.drawable.ic_paper) { labs.show() })
         if (enabled("food")) {
-            imprint.addView(mealIcon)
-            imprint.addView(mealLabel, LinearLayout.LayoutParams(-2, -2))
-            fit(dp(resources.configuration.screenWidthDp - 42))
-            imprint.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ -> fit(r - l) }
-            if (assistant.fastPhoto())
-                imprint.addView(
-                    action("AI", R.drawable.ic_camera, false) { assistant.mealCamera() }
-                        .apply { contentDescription = "Фото еды в OpenAI" },
-                    LinearLayout.LayoutParams(-2, -2),
-                )
-            else
-                imprint.addView(
-                    iconAction("Фото еды", R.drawable.ic_camera) { assistant.mealCamera() }
-                )
+            imprint.addView(iconAction(words("Мои блюда", "My meals"), R.drawable.ic_diet) { meals() })
+            imprint.addView(iconAction(words("Фото еды", "Photograph a meal"), R.drawable.ic_camera) { assistant.mealCamera() })
         }
         body.addView(imprint)
-        body.addView(
-            eyebrow(
-                now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru")))
-            )
-        )
+        body.addView(eyebrow(now.format(DateTimeFormatter.ofPattern(
+                if (russian) "EEEE, d MMMM" else "EEEE, MMMM d", resources.configuration.locales[0]))))
         val showAdd = TodayOverview(this, records).render(body) { chooseEntry() }
         if (enabled("mind")) {
             val last =
@@ -691,7 +686,7 @@ class MainActivity : ComponentActivity() {
 
     private fun timeline() {
         val title = row()
-        title.addView(heading("Лента", 35f), LinearLayout.LayoutParams(0, -2, 1f))
+        title.addView(heading(getString(R.string.timeline), 35f), LinearLayout.LayoutParams(0, -2, 1f))
         title.addView(
             iconAction("Добавить вручную", R.drawable.ic_plus) { chooseEntry() }
                 .apply { background = surface(Paper.faint, 24) }
@@ -1208,6 +1203,17 @@ class MainActivity : ComponentActivity() {
                     render()
                 }
             )
+        if (r.has("originalText")) {
+            val said = r.optString("originalText")
+            if (said.isNotBlank() && said != r.optString("note")) {
+                content.addView(eyebrow(words("Исходное сообщение","Original message")))
+                content.addView(text(said, 17f).apply { setTextIsSelectable(true) })
+            }
+            content.addView(action(words("Открыть в диалоге","Open in conversation"), R.drawable.ic_book) {
+                d.dismiss()
+                assistant.revisit(r)
+            })
+        }
         content.addView(
             button(if (r.optString("kind") == "meal") "Изменить порцию и состав" else "Изменить") {
                 d.dismiss()
@@ -1413,15 +1419,32 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun settings() {
-        body.addView(heading("Настройки", 35f))
+        body.addView(heading(getString(R.string.settings), 35f))
         val local = column()
         val data = column()
+        local.addView(languageRow())
+        local.addView(action(getString(R.string.welcome_repeat)) {
+            prefs.edit().putBoolean("welcomeSeen",false).apply()
+            page = 0
+            offsets[0] = 0
+            render()
+        })
         rule(local, 12, 10)
-        local.addView(heading("Диалог и память", 24f))
+        local.addView(heading(getString(R.string.privacy), 24f))
+        val connected = Vault(this).read() != null
+        local.addView(action(if (connected) words("Управление ключом OpenAI", "Manage OpenAI key") else getString(R.string.connect_ai)) {
+            aiSettings()
+        })
+        if (connected) {
+            assistant.voiceSettings(local)
+            local.addView(action(words("Разбор документов", "Document review")) { labs.automaticSettings() })
+        }
+        local.addView(action(words("Память и сводки", "Memory and summaries"), R.drawable.ic_book) { assistant.preferences() })
+        rule(local)
+        local.addView(heading(words("Мои приоритеты", "My priorities"), 24f))
+
         priorities.settings(local) { render() }
-        local.addView(
-            action("Память и сводки помощника", R.drawable.ic_book) { assistant.preferences() }
-        )
+
         rule(local)
         local.addView(heading("Что показывать сегодня", 23f))
         listOf(
@@ -1476,23 +1499,6 @@ class MainActivity : ComponentActivity() {
             }
         )
             data.addView(action("Убрать прежний импорт календаря") { removeCalendarImports() })
-        rule(data)
-        data.addView(heading("OpenAI", 23f))
-        val connected = Vault(this).read() != null
-        data.addView(
-            text(
-                if (connected) "Ключ зашифрован на телефоне."
-                else "Без ключа работают дневник, голосовые заметки и ответы по записям.",
-                15f,
-                muted,
-            )
-        )
-        data.addView(
-            action(if (connected) "Управление ключом" else "Настроить OpenAI") { aiSettings() }
-        )
-        if (connected) assistant.voiceSettings(data)
-        if (labs.hasAutomatic())
-            data.addView(action("Автораспознавание документов") { labs.automaticSettings() })
         rule(data)
         data.addView(heading("Ваши данные", 23f))
         data.addView(
@@ -1562,11 +1568,15 @@ class MainActivity : ComponentActivity() {
             )
     }
 
-    private fun aiSettings(connected: (() -> Unit)? = null) {
+    internal fun aiSettings(connected: (() -> Unit)? = null) {
         val form = column().apply { setPadding(dp(20), dp(8), dp(20), dp(12)) }
         val saved = Vault(this).read() != null
+        form.addView(action(words("Получить ключ OpenAI  ↗", "Get an OpenAI key  ↗"), arrow = false) {
+            try { startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://platform.openai.com/api-keys"))) }
+            catch (_: ActivityNotFoundException) { toast("platform.openai.com/api-keys") }
+        })
         val key =
-            input(form, if (saved) "Новый ключ OpenAI" else "Вставьте ключ OpenAI").apply {
+            input(form, if (saved) words("Новый ключ OpenAI","New OpenAI key") else words("Вставьте ключ OpenAI","Paste your OpenAI key")).apply {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                 importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
                 setSaveEnabled(false)
@@ -1576,24 +1586,24 @@ class MainActivity : ComponentActivity() {
         form.addView(feedback)
         form.addView(
             text(
-                "Записи отправляются в OpenAI только с вашего согласия. Проверка не передаёт личные данные. Если список моделей закрыт для ключа, возможен короткий платный запрос «Reply OK».",
+                words("OpenAI API оплачивается отдельно. После подключения новые сканы для разбора отправляются в OpenAI автоматически, до 8 страниц. Это можно выключить. Проверка ключа не отправляет записи. Для ограниченного ключа возможен платный запрос «Reply OK».", "OpenAI API usage is billed separately. Connecting enables automatic review of new scans in OpenAI, up to 8 pages. You can turn it off. Key verification sends no entries. A restricted key may require a paid “Reply OK” check."),
                 14f,
                 muted,
             )
         )
         form.addView(
             text(
-                "Ключ зашифрован на телефоне. При взломе устройства им могут воспользоваться.",
+                words("Ключ хранится зашифрованным на телефоне.", "Your key is encrypted on this device."),
                 13f,
                 muted,
             )
         )
         val builder =
             AlertDialog.Builder(this)
-                .setTitle(if (saved) "Управление ключом" else "Подключить OpenAI")
+                .setTitle(if (saved) words("Управление ключом","Manage key") else words("Подключить OpenAI","Connect OpenAI"))
                 .setView(ScrollView(this).apply { addView(form) })
                 .setNegativeButton("Закрыть", null)
-                .setPositiveButton("Проверить и сохранить", null)
+                .setPositiveButton(words("Проверить и сохранить", "Verify and save"), null)
         if (saved)
             builder.setNeutralButton("Удалить ключ") { _, _ ->
                 Vault(this).clear()
@@ -1632,7 +1642,7 @@ class MainActivity : ComponentActivity() {
                     return@setOnClickListener
                 }
                 submit.isEnabled = false
-                submit.text = "Проверяем…"
+                submit.text = words("Проверяем…","Checking…")
                 feedback.visibility = View.GONE
                 key.isEnabled = false
                 d.getButton(-3)?.isEnabled = false

@@ -4,6 +4,8 @@
         <item name="android:colorAccent">#095C4B</item>
         <item name="android:colorControlActivated">#095C4B</item>
         <item name="android:windowBackground">#FBF8F1</item>
+        <item name="android:windowSplashScreenBackground">#FBF8F1</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_tiho</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:alertDialogTheme">@style/TihoSheet</item>

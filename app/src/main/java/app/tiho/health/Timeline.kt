@@ -118,7 +118,7 @@ internal class RecordTile(private val a: MainActivity) : LinearLayout(a) {
         note.text =
             listOfNotNull(
                     nutrition?.description(),
-                    words.takeIf { it != title && it.isNotEmpty() }?.take(160),
+                    words.takeIf { it != title && it.isNotEmpty() && !(record.has("originalText") && it.startsWith(title)) }?.take(160),
                 )
                 .joinToString("\n")
         note.visibility = if (note.text.isBlank()) GONE else VISIBLE

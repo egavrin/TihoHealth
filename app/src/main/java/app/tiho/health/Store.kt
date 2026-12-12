@@ -8,7 +8,14 @@ import java.time.*
 import java.util.UUID
 import org.json.*
 
-class Store(val context: Context) {
+/** UI and scheduled work share one in-process file owner. Mutations run on Main. */
+class Store private constructor(val context: Context) {
+    companion object {
+        private var instance: Store? = null
+        @Synchronized fun shared(context: Context): Store =
+            instance ?: Store(context.applicationContext).also { instance = it }
+    }
+
     private val file = File(context.filesDir, "records.json")
     var data =
         if (file.exists()) JSONObject(file.readText()) else JSONObject().put("records", JSONArray())
@@ -130,6 +137,29 @@ class Store(val context: Context) {
         }
     }
 
+    /** The user's words are the durable original. Classification and replies never edit them. */
+    internal fun sendMessage(
+        token: String,
+        text: String,
+        audio: String?,
+        documentId: String?,
+        category: String?,
+    ): JSONObject {
+        require(token.isNotBlank() && (text.isNotBlank() || audio != null))
+        val existing = records()
+        existing.firstOrNull { it.optString("captureId") == token }?.let { return it }
+        require(documentId == null || existing.any { it.optString("kind") == "labSource" && it.optString("id") == documentId })
+        val row = JSONObject().put("kind","journal").put("captureId", token)
+            .put("originalText", text)
+            .put("title", text.lineSequence().first().take(70).ifBlank { context.getString(R.string.saved_audio) })
+            .put("note", text).put("source", context.getString(R.string.diary))
+            .put("sentAt", Instant.now().toString())
+        if (category != null) row.put("category", category)
+        if (documentId != null) row.put("sourceId",documentId)
+        if (audio != null) row.put("audio",audio)
+        return appendNew(listOf(row)).single()
+    }
+
     /**
      * Construct all fields from the selected lines, never from a JSON response or document. A
      * retried review token cannot insert another batch, even across process death.
@@ -139,6 +169,7 @@ class Store(val context: Context) {
         notes: List<String>,
         reminder: Pair<String, Instant>?,
         audio: String? = null,
+        sourceId: String? = null,
     ): List<JSONObject> {
         require(token.isNotBlank() && notes.size <= 12)
         val prior = records().filter { it.optString("captureId") == token }
@@ -170,7 +201,11 @@ class Store(val context: Context) {
         require(entries.isNotEmpty())
         val fresh =
             appendNew(entries) { created ->
-                created.forEach { it.put("captureId", token) }
+                created.forEach { entry ->
+                    entry.put("captureId", token)
+                    if (sourceId != null && records().any { it.optString("id") == sourceId })
+                        entry.put("sourceId", sourceId)
+                }
                 if (reminder != null)
                     created
                         .last()
@@ -377,14 +412,14 @@ class BootReceiver : BroadcastReceiver() {
             return
         if (c.getSharedPreferences("assistant", 0).getBoolean("daily", false))
             DailyBrief.schedule(c, true)
-        Store(c).records().forEach { Reminders.schedule(c, it) }
+        Store.shared(c).records().forEach { Reminders.schedule(c, it) }
     }
 }
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val record =
-            Store(c).records().find { it.optString("id") == i.getStringExtra("id") } ?: return
+            Store.shared(c).records().find { it.optString("id") == i.getStringExtra("id") } ?: return
         val time = runCatching { Reminders.time(record) }.getOrNull() ?: return
         if (time.isAfter(Instant.now())) return
         val isTask = record.optString("kind") == "task"

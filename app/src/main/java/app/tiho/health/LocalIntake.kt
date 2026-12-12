@@ -165,9 +165,9 @@ internal data class LocalIntake(
                 else null
             val clean = raw.clean()
             val chat =
-                reflecting || justTalk.containsMatchIn(clean) || noAction.containsMatchIn(clean)
+                clean in setOf("i just wanted to talk", "just talk", "i just want to talk", "do not save this") || reflecting || justTalk.containsMatchIn(clean) || noAction.containsMatchIn(clean)
             val tired = tiredPhrase.containsMatchIn(clean)
-            val changed = reschedule.matches(clean)
+            val changed = reschedule.matches(clean) || clean in setOf("my plans changed", "my plans have changed", "i changed my mind")
             if (chat || changed)
                 return LocalIntake(
                     null,
@@ -177,7 +177,7 @@ internal data class LocalIntake(
                     changed && !chat,
                     chat,
                     reflecting = reflecting,
-                    omitFromHistory = noAction.containsMatchIn(clean) || "без записей" in clean,
+                    omitFromHistory = clean == "do not save this" || noAction.containsMatchIn(clean) || "без записей" in clean,
                 )
             fun clarify(reason: String) =
                 LocalIntake(null, emptyList(), null, tired, false, false, reason)
@@ -225,9 +225,9 @@ internal data class LocalIntake(
                             return clarify("О чём нужно напомнить? Добавьте это в текст.")
                         alarm = next
                     }
-                    sleeping.matches(normalized) -> question = Question.SLEEP
-                    priority.matches(normalized) -> question = Question.PRIORITY
-                    dayQuestion.matches(normalized) -> question = Question.WEEK
+                    sleeping.matches(normalized) || normalized in setOf("when did i last sleep well", "how did i sleep", "when did i last sleep") -> question = Question.SLEEP
+                    priority.matches(normalized) || normalized in setOf("what matters now", "what should i do now", "what matters most right now") -> question = Question.PRIORITY
+                    dayQuestion.matches(normalized) || normalized in setOf("how was my week", "how was the week", "how did my week go") -> question = Question.WEEK
                     tiredPhrase.matches(normalized.removePrefix("я ")) -> Unit
                     else -> notes += piece.replaceFirstChar { it.uppercase() }
                 }

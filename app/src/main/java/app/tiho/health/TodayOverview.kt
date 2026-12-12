@@ -154,7 +154,7 @@ internal class TodayOverview(private val a: MainActivity, private val records: L
 
     private fun highlight(parent: LinearLayout, add: () -> Unit): Boolean =
         with(a) {
-            parent.addView(heading("Сегодня", 41f))
+            parent.addView(heading(getString(R.string.today), 38f))
             parent.addView(landscape(), LinearLayout.LayoutParams(-1, -2))
             rule(parent, 8, 10)
             val lead = day.lead
@@ -223,10 +223,10 @@ internal class TodayOverview(private val a: MainActivity, private val records: L
                     )
                 }
                 empty -> {
-                    parent.addView(heading("Что хочется запомнить?", 25f))
+                    parent.addView(heading(getString(R.string.welcome_title), 25f))
                     parent.addView(
                         text(
-                            "Скажите или напишите пару слов о дне. Вы сами решаете, что оставить в дневнике.",
+                            words("Напишите внизу или нажмите микрофон. Отправленная заметка появится в ленте.", "Type below or tap the microphone. Sent notes appear in your timeline."),
                             16f,
                             Paper.muted,
                         )

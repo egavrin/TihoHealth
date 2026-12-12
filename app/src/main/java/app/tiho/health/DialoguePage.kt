@@ -43,15 +43,15 @@ internal class DialoguePage(private val a: MainActivity, onClose: () -> Unit) :
         foot.removeAllViews()
         if (footer != null) {
             a.rule(foot, 1, 9)
-            foot.setPadding(a.dp(21), 0, a.dp(21), a.dp(10))
+            foot.setPadding(a.dp(14), 0, a.dp(14), a.dp(9))
             foot.addView(footer)
         }
         foot.visibility = if (footer != null) View.VISIBLE else View.GONE
         editing = null
         toolbar.removeAllViews()
-        toolbar.addView(a.iconAction("Назад", R.drawable.ic_return) { dismiss() })
+        toolbar.addView(a.iconAction(a.getString(R.string.back), R.drawable.ic_return) { dismiss() })
         toolbar.addView(a.heading(title, 25f), LinearLayout.LayoutParams(0, -2, 1f))
-        if (more != null) toolbar.addView(a.iconAction("Навыки", R.drawable.ic_dots, more))
+        if (more != null) toolbar.addView(a.iconAction(a.getString(R.string.skills), R.drawable.ic_dots, more))
         sheet.removeAllViews()
         sheet.addView(content, LinearLayout.LayoutParams(-1, -2, 1f))
         if (!isShowing) {
@@ -150,7 +150,7 @@ internal class DialoguePage(private val a: MainActivity, onClose: () -> Unit) :
                 column().apply {
                     gravity = Gravity.CENTER
                     background = surface(Color.TRANSPARENT, 26)
-                    contentDescription = "Остановить"
+                    contentDescription = getString(R.string.stop)
                     isFocusable = true
                     setOnClickListener { stop() }
                     setPadding(dp(12), dp(8), dp(12), dp(6))
@@ -164,7 +164,7 @@ internal class DialoguePage(private val a: MainActivity, onClose: () -> Unit) :
                         }
                     addView(disc, LinearLayout.LayoutParams(dp(84), dp(84)))
                     addView(
-                        heading("Остановить", 21f).apply {
+                        heading(getString(R.string.stop), 21f).apply {
                             gravity = Gravity.CENTER
                             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                             isAccessibilityHeading = false
@@ -173,7 +173,7 @@ internal class DialoguePage(private val a: MainActivity, onClose: () -> Unit) :
                 }
             buttons.addView(finish, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
             buttons.addView(
-                button("Отменить", false, cancel).apply {
+                button(getString(R.string.undo), false, cancel).apply {
                     background = surface(Paper.page, 25, Paper.line)
                     setPadding(dp(30), dp(8), dp(30), dp(8))
                     setTextColor(Paper.ink)

@@ -30,11 +30,16 @@ internal class CaptureReview(
         prefs.edit { remove(key) }
     }
 
-    fun begin(plan: LocalIntake) {
+    val sourceId get() = meta()?.optString("source")?.takeIf { it.isNotBlank() }
+    val submitted get() = meta()?.optString("text")?.takeIf { it.isNotBlank() }
+
+    fun begin(plan: LocalIntake, text: String? = null, source: String? = null, day: LocalDate = LocalDate.now()) {
         val meta =
             JSONObject()
                 .put("id", UUID.randomUUID().toString())
-                .put("day", LocalDate.now().toString())
+                .put("day", day.toString())
+                .put("text", text)
+                .put("source", source)
                 .put("notes", (1 shl plan.notes.size) - 1)
                 .put("alarm", plan.reminder != null)
                 .put("reflection", plan.reflecting)
@@ -52,7 +57,7 @@ internal class CaptureReview(
     fun plan(text: String): LocalIntake? {
         val m = meta() ?: return null
         val day = runCatching { LocalDate.parse(m.getString("day")) }.getOrNull() ?: return null
-        return LocalIntake.read(text, day, m.optBoolean("reflection"))
+        return LocalIntake.read(submitted ?: text, day, m.optBoolean("reflection"))
     }
 
     fun token() = meta()?.optString("id")
@@ -62,20 +67,6 @@ internal class CaptureReview(
         return manager.areNotificationsEnabled() &&
             manager.getNotificationChannel("care")?.importance !=
                 NotificationManager.IMPORTANCE_NONE
-    }
-
-    /** A single, fully specified typed request can be approved in the composer itself. */
-    fun directReminder(plan: LocalIntake?): Pair<String, Instant>? {
-        val alarm = plan?.reminder ?: return null
-        if (plan.notes.isNotEmpty() || plan.question != null || plan.tired || alarm.title.isBlank())
-            return null
-        val time = alarm.time ?: return null
-        val local = alarm.date?.atTime(time) ?: return null
-        val offset =
-            ZoneId.systemDefault().rules.getValidOffsets(local).singleOrNull() ?: return null
-        val at = local.toInstant(offset)
-        if (!at.isAfter(Instant.now()) || !notificationsEnabled()) return null
-        return alarm.title to at
     }
 
     fun content(
@@ -88,7 +79,6 @@ internal class CaptureReview(
         refresh: () -> Unit,
         remember: () -> Unit,
         bottom: (View) -> Unit,
-        answered: (String) -> Unit,
         commit: (String, List<String>, Pair<String, Instant>?) -> Unit,
     ): View =
         with(a) {
@@ -97,7 +87,9 @@ internal class CaptureReview(
             val right = column()
             val proposing = plan.notes.isNotEmpty() || plan.reminder != null
             if (clip != null) left.addView(clip)
-            if (proposing) left.addView(heading("Проверить текст", 23f))
+            if (proposing) left.addView(heading(
+                if (sourceId == null) words("Проверить текст","Review text")
+                else words("Сообщение в ленте","Message saved to timeline"), 23f))
             val transcript =
                 inkButton(button(raw, false, edit), end = R.drawable.ic_write).apply {
                     textSize = 17f
@@ -111,13 +103,11 @@ internal class CaptureReview(
             left.addView(transcript)
             val reply = LocalReply(a, focus, memory)
             reply.write(plan, left, right)
-            if (plan.replyOnly && reply.summary.isNotBlank()) {
-                answered(reply.summary)
-            }
             if (proposing) {
                 val choices = if (right.isEmpty()) right else left
                 rule(choices, 13, 8)
-                choices.addView(heading("Что сохранить?", 24f))
+                choices.addView(heading(if (sourceId == null) words("Что сохранить?", "What would you like to save?")
+                    else words("Выделить отдельно", "Save separately"), 24f))
                 val commitButton = button("", true) {}
                 val message =
                     text("", 14f, Paper.error).apply {
@@ -358,7 +348,12 @@ internal class CaptureReview(
                         }
                     else submit()
                 }
-                choices.addView(action("Вернуться без сохранения", arrow = false) { close() })
+                choices.addView(action(
+                    if (sourceId == null) words("Вернуться без сохранения","Return without saving")
+                    else words("Оставить только сообщение","Keep just the message"), arrow = false) {
+                    if (sourceId != null) clear()
+                    close()
+                })
             } else {
                 if (plan.question != null || plan.changedPlans) {
                     right.addView(

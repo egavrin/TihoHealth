@@ -24,8 +24,22 @@ internal class Conversation(private val a: MainActivity, private val prefs: Shar
 
     fun read(food: Boolean, name: String) = prefs.getString(key(food, name), "").orEmpty()
 
-    fun draft(food: Boolean, value: String) =
-        prefs.edit().putString(key(food, "draft"), value).apply()
+    fun draft(food: Boolean, value: String) {
+        val edit = prefs.edit().putString(key(food, "draft"), value)
+        if (!food && read(false, "draft") != value) edit.remove("draftToken")
+        edit.apply()
+    }
+
+    // Store the id before the file commit. A restart after committing reuses that exact id.
+    fun sendingToken(): String = prefs.getString("draftToken", null) ?: java.util.UUID.randomUUID().toString().also {
+        check(prefs.edit().putString("draftToken", it).commit())
+    }
+
+    fun committed() {
+        prefs.edit().remove("draftToken").remove("chat.draft").remove("chat.transcribed")
+            .remove("chat.transcribed.skip").remove("documentContext").remove("chat.answer")
+            .putBoolean("chat.withHistory", false).apply()
+    }
 
     fun audio(food: Boolean) = File(a.filesDir, if (food) "food-voice.m4a" else "voice-draft.m4a")
 
@@ -45,23 +59,6 @@ internal class Conversation(private val a: MainActivity, private val prefs: Shar
             .remove(key(false, "sourceMessage"))
             .putString(key(false, "thread"), text)
             .apply()
-    }
-
-    /** Explicit local messages share the visible conversation, never the default upload scope. */
-    fun addLocalTurn(message: String, reply: String): Boolean {
-        if (!prefs.getBoolean("keepChats", true)) return false
-        val conversation =
-            listOf(read(false, "thread"), "Вы · $message", "Тихо · $reply")
-                .filter { it.isNotBlank() }
-                .joinToString("\n")
-                .takeLast(6000)
-        prefs.edit {
-            putString("chat.thread", conversation)
-            putBoolean("chat.withHistory", false)
-            remove("chat.sourceMessage")
-            remove("chat.answer")
-        }
-        return true
     }
 
     fun rememberTurn(
@@ -190,6 +187,8 @@ internal enum class LocalSkill(val label: String, val phrases: Set<String>) {
 
         fun documentQuery(text: String): String? {
             if (text.length > 400) return null
+            Regex("""(?i)^(?:find|search for|show) (.+?) in (?:my )?(?:documents|files|pdfs)[?.!]*$""")
+                .matchEntire(text.trim())?.let { return it.groupValues[1].trim() }
             val match =
                 documentRequest.matchEntire(text.trim().trimEnd('.', '?', '!')) ?: return null
             return match.groupValues
