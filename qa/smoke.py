@@ -150,6 +150,17 @@ class Emulator:
     def suggestion(self):
         self.shell("am", "force-stop", APP)
         self.launch()
+        self.screenshot("fresh-after-document", ("Ask or leave a note", "Спросите или запишите"))
+        # A killed conversation has no close callback. Keep real drafts, never an empty file scope.
+        raw = self.adb("exec-out", "uiautomator", "dump", "/dev/tty")
+        tree = ET.fromstring(raw.split(b"</hierarchy>")[0] + b"</hierarchy>")
+        app_nodes = [node for node in tree.iter("node") if node.get("package") == APP]
+        require(any(node.get("class") == "android.widget.EditText" for node in app_nodes),
+                "Could not inspect the visible composer")
+        require(not any((node.get("content-desc") or "").startswith(
+            ("Remove document from question", "Отвязать документ от вопроса")) for node in app_nodes),
+            "A finished document question captured the next unrelated note after restart")
+        self.log("PASS the finished file conversation does not capture a new note after restart")
         self.tap(("Ask or leave a note", "Спросите или запишите"))
         plan = "I need to book a routine visit"
         self.shell("input", "text", plan.replace(" ", "%s"))

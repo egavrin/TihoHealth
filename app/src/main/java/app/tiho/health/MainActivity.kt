@@ -164,6 +164,7 @@ class MainActivity : ComponentActivity() {
                 finishWelcome()
         }
         if (savedInstanceState == null) {
+            assistant.releaseIdleDocument()
             Reminders.resume(this, store)
             DocumentQueue.reconcile(this)
             inbox.recover()

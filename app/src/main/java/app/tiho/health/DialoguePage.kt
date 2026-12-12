@@ -173,7 +173,7 @@ internal class DialoguePage(private val a: MainActivity, onClose: () -> Unit) :
                 }
             buttons.addView(finish, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
             buttons.addView(
-                button(getString(R.string.undo), false, cancel).apply {
+                button(getString(R.string.cancel), false, cancel).apply {
                     background = surface(Paper.page, 25, Paper.line)
                     setPadding(dp(30), dp(8), dp(30), dp(8))
                     setTextColor(Paper.ink)

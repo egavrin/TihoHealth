@@ -202,7 +202,12 @@ internal class JournalDock(
         }
         fun widthFor(limit: Int) =
             if (w > a.dp(limit + 24)) a.dp(limit) else LayoutParams.MATCH_PARENT
-        capture.layoutParams.width = widthFor(710)
+        for (control in listOf(capture,capture.linkedFile,capture.questionChoice)) {
+            (control.layoutParams as LayoutParams).apply {
+                width = widthFor(710)
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+        }
         nav.layoutParams.width = widthFor(620)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }

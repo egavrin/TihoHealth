@@ -756,6 +756,13 @@ class CompanionDesk(private val a: MainActivity) {
         return true
     }
 
+    /** A killed window gets no dismiss callback. Only a real draft carries its file to a cold start. */
+    internal fun releaseIdleDocument() {
+        if (prefs.contains("documentContext") && !hasTextDraft() && !hasVoiceDraft()) {
+            prefs.edit { remove("documentContext") }
+        }
+    }
+
     internal fun attachmentTitle():String? {
         if (!prefs.contains("documentContext")) return null
         return documentContext()?.optString("title") ?: a.words("Файл недоступен","File unavailable")
@@ -1172,8 +1179,7 @@ class CompanionDesk(private val a: MainActivity) {
                 if (active === next) {
                     cancelTranscription()
                     if (recorder != null) endRecording()
-                    if (!a.isChangingConfigurations && !hasTextDraft() && !hasVoiceDraft())
-                        prefs.edit { remove("documentContext") }
+                    if (!a.isChangingConfigurations) releaseIdleDocument()
                     if (captureReview.sourceId != null && !a.isChangingConfigurations) captureReview.clear()
                     if (!activeMode && captureReview.active && !hasVoiceDraft()) {
                         val plan = captureReview.plan(state.read(false, "draft"))
