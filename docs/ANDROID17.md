@@ -1,35 +1,51 @@
-# Android 16 and 17 verification · 0.2.0
+# Android 16 and 17 verification · 0.3.0
 
 The minimum is Android 16 (API 36). Compile and target Android 17 (API 37).
 Use JDK 17, Android Gradle Plugin 9.1.1, Gradle 9.3.1 and the stable Health
 Connect 1.1.0 client. The older release and its historical test report remain
-available under the v0.1.1 tag.
+available under the v0.2.0 tag.
 
 ## Build and compatibility
 
 ```sh
 sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
 bash gradlew --no-daemon assembleDebug lintDebug assembleRelease
-aapt dump badging Tiho-0.2.0.apk
-apksigner verify --verbose --print-certs Tiho-0.2.0.apk
+aapt dump badging Tiho-0.3.0.apk
+apksigner verify --verbose --print-certs Tiho-0.3.0.apk
 ```
 
 Use disposable guests with synthetic records only. Select each with
 ANDROID_SERIAL. Use matching test signatures for both builds or download
 the two signed release assets. Never request a release key from a contributor.
 
-1. On API 35 run `adb install --no-incremental -r Tiho-0.2.0.apk` with 0.1.1
-   already installed. Expect INSTALL_FAILED_OLDER_SDK, leaving 0.1.1 intact.
-2. On API 36 install 0.1.1. Create a fictional check-in and a future visit.
+1. On API 35 run `adb install --no-incremental -r Tiho-0.3.0.apk` with 0.2.0
+   already installed. Expect INSTALL_FAILED_OLDER_SDK, leaving 0.2.0 intact.
+2. On API 36 install 0.2.0. Create a fictional check-in and a future visit.
    Inspect `adb shell dumpsys alarm` for the app's ReminderReceiver. Install
-   0.2.0 with -r, then check the timeline and alarm. Check for updates from
+   0.3.0 with -r, then check the timeline and alarm. Check for updates from
    Settings. A current version should not download itself.
-3. On API 37 install 0.2.0. Launch with
+3. On API 37 install 0.3.0. Launch with
    `adb shell am start -n app.tiho.health/.MainActivity`. Test narrow and wide
    layouts using `adb shell wm size 2100x2100` and `adb shell wm size reset`.
    Use `bash qa/writers.sh` on an isolated emulator for duplicate sources.
    Open Health Connect from Settings, grant the three read permissions and
    compare daily totals to the Android data sources screen.
+
+## Everyday flows
+
+- Tap 4 then 3 on Today. Expect a single quick score of 3, independent of other journal entries.
+  Save a meal, then tap My meals and its name. Expect one new copy for today.
+  Use the date picker to move a fictional appointment.
+- In two visible calendars create a dentist appointment, «Приём у кардиолога»,
+  a team meeting and a birthday. Add a hidden calendar and a visit 45 days away.
+  Confirm the default search. Expect just the first two visits. Repeat with one tap.
+  Verify no duplicates. Complete one, refresh and confirm it stays done.
+  Bulk cleanup should leave manual, completed and edited visits intact.
+  Revoke calendar access, decline a request and check that manual visits still work.
+- With a fictional recap open, start a draft without a key. Cancel connection
+  and verify the text survives. A failed check must leave the masked field available
+  for retry. A successful one must still ask for consent before sending a draft.
+  Never publish credentials or screenshots of a populated key field.
 
 ## Optional live test
 

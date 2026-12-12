@@ -60,6 +60,23 @@ class Store(val context: Context) {
         purgeUnusedMedia()
     }
 
+    // Bulk cleanup of imported copies is reversible by a later explicit import.
+    // Individual deletion still records a tombstone in remove().
+    fun removeUneditedCalendarImports(): Int {
+        val imported =
+            records().filter {
+                it.optString("id").startsWith("calendar-") &&
+                    !it.optBoolean("userEdited") &&
+                    it.optString("state") != "done"
+            }
+        if (imported.isEmpty()) return 0
+        imported.forEach { Reminders.cancel(context, it) }
+        val ids = imported.map { it.optString("id") }.toSet()
+        data.put("records", JSONArray(records().filter { it.optString("id") !in ids }))
+        save()
+        return imported.size
+    }
+
     fun purgeUnusedMedia() {
         val referenced =
             records().flatMap { listOf(it.optString("photo"), it.optString("audio")) }.toSet()

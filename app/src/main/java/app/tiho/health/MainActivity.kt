@@ -263,6 +263,12 @@ class MainActivity : ComponentActivity() {
                 job()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: ApiFailure) {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Запрос не выполнен")
+                    .setMessage(e.message)
+                    .setPositiveButton("Понятно", null)
+                    .show()
             } catch (e: Exception) {
                 toast(e.message ?: "Не удалось выполнить действие")
             } finally {
@@ -281,7 +287,8 @@ class MainActivity : ComponentActivity() {
 
     private fun dateLabel(date: String) =
         runCatching {
-                LocalDate.parse(date).format(DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("ru")))
+                LocalDate.parse(date)
+                    .format(DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("ru")))
             }
             .getOrDefault(date)
 
@@ -425,7 +432,7 @@ class MainActivity : ComponentActivity() {
                 when {
                     elapsed != null -> "Вернуться к встрече"
                     next != null -> "Подготовиться к встрече"
-                    enabled("mind") -> "Заметить, как вы сейчас"
+                    enabled("mind") -> "Что хочется запомнить?"
                     else -> "Сохранить важный момент"
                 }
             addView(text(actionTitle, 19f, ink, true))
@@ -447,19 +454,86 @@ class MainActivity : ComponentActivity() {
                     when {
                         elapsed != null -> "Уточнить итог встречи  →"
                         next != null -> "Заметка к визиту  →"
-                        else -> "Быстрая отметка  +"
+                        else -> "Добавить запись  +"
                     },
                     true,
                 ) {
                     when {
                         elapsed != null -> detail(elapsed)
                         next != null -> brief()
-                        enabled("mind") -> editor("mood")
                         else -> chooseEntry()
                     }
                 }
             )
         }
+        if (enabled("mind")) {
+            val last =
+                records.lastOrNull {
+                    it.optBoolean("quickMood") &&
+                        it.optString("kind") == "mood" &&
+                        it.optString("date") == now.toString() &&
+                        it.optString("value").isNotBlank()
+                }
+            card(body) {
+                val heading = row()
+                heading.addView(
+                    text("Самочувствие", 18f, ink, true),
+                    LinearLayout.LayoutParams(0, -2, 1f),
+                )
+                heading.addView(
+                    text(if (last == null) "С заметкой  ＋" else "Изменить  ›", 14f, teal, true)
+                        .apply {
+                            gravity = Gravity.CENTER
+                            minHeight = dp(44)
+                            setOnClickListener { editor("mood", last) }
+                        }
+                )
+                addView(heading)
+                val scores = row()
+                for (score in 1..5) {
+                    val selected = last?.optDouble("value") == score.toDouble()
+                    scores.addView(
+                        button(score.toString(), selected) {
+                                val entry =
+                                    last
+                                        ?: JSONObject()
+                                            .put("kind", "mood")
+                                            .put("title", "Как я сейчас")
+                                            .put("source", "Ручная запись")
+                                            .put("quickMood", true)
+                                            .put("unit", "/ 5")
+                                store.put(entry.put("value", score.toString()))
+                                render()
+                                toast("Самочувствие · $score из 5")
+                            }
+                            .apply {
+                                contentDescription = "Самочувствие $score из 5"
+                                isSelected = selected
+                            },
+                        LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                            if (score != 1) leftMargin = dp(6)
+                        },
+                    )
+                }
+                addView(scores)
+                val ends = row()
+                ends.addView(text("Тяжело", 12f, muted), LinearLayout.LayoutParams(0, -2, 1f))
+                ends.addView(text("Отлично", 12f, muted))
+                addView(ends)
+            }
+        }
+        val shortcuts = row().apply { setPadding(0, 0, 0, dp(10)) }
+        if (enabled("food"))
+            shortcuts.addView(
+                button("Мои блюда") { meals() },
+                LinearLayout.LayoutParams(0, dp(50), 1f).apply { rightMargin = dp(8) },
+            )
+        if (enabled("mind"))
+            shortcuts.addView(
+                button("Тихая пауза") { timer() },
+                LinearLayout.LayoutParams(0, dp(50), 1f),
+            )
+        body.addView(shortcuts)
         val wide = resources.configuration.screenWidthDp >= 650
         val columns =
             if (wide)
@@ -597,18 +671,6 @@ class MainActivity : ComponentActivity() {
             }
             body.addView(charts)
         }
-        val shortcuts = row().apply { setPadding(0, dp(10), 0, dp(2)) }
-        if (enabled("food"))
-            shortcuts.addView(
-                button("Мои блюда") { meals() },
-                LinearLayout.LayoutParams(0, dp(50), 1f).apply { rightMargin = dp(8) },
-            )
-        if (enabled("mind"))
-            shortcuts.addView(
-                button("Тихая пауза") { timer() },
-                LinearLayout.LayoutParams(0, dp(50), 1f),
-            )
-        body.addView(shortcuts)
         body.addView(button("+  Добавить запись", true) { chooseEntry() })
         body.addView(
             text("Наблюдения помогают помнить, но не объясняют причины самочувствия.", 11f, muted)
@@ -712,9 +774,26 @@ class MainActivity : ComponentActivity() {
         val date =
             input(
                 form,
-                "Дата · ГГГГ-ММ-ДД",
+                "Дата · нажмите, чтобы выбрать",
                 existing?.optString("date") ?: LocalDate.now().toString(),
             )
+        date.apply {
+            isFocusable = false
+            isClickable = true
+            setOnClickListener {
+                val initial = LocalDate.parse(date.text.toString())
+                DatePickerDialog(
+                        this@MainActivity,
+                        { _, year, month, day ->
+                            date.setText(LocalDate.of(year, month + 1, day).toString())
+                        },
+                        initial.year,
+                        initial.monthValue - 1,
+                        initial.dayOfMonth,
+                    )
+                    .show()
+            }
+        }
         val value =
             if (kind in listOf("sleep", "steps", "activity", "mood"))
                 input(
@@ -756,7 +835,13 @@ class MainActivity : ComponentActivity() {
                             require(title.text.isNotBlank())
                             if (kind in listOf("sleep", "steps", "activity"))
                                 require(value?.text?.isNotBlank() == true)
-                            val n = value?.text?.toString()?.takeIf { it.isNotBlank() }?.toDouble()
+                            val n =
+                                value
+                                    ?.text
+                                    ?.toString()
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?.replace(',', '.')
+                                    ?.toDouble()
                             if (n != null) {
                                 require(n >= 0)
                                 if (kind == "sleep") require(n <= 24)
@@ -793,7 +878,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 value?.let {
-                    r.put("value", it.text.toString())
+                    r.put("value", it.text.toString().replace(',', '.'))
                         .put(
                             "unit",
                             when (kind) {
@@ -889,13 +974,7 @@ class MainActivity : ComponentActivity() {
         if (r.optString("kind") == "meal")
             content.addView(
                 button("Повторить сегодня", true) {
-                    store.put(
-                        JSONObject(r.toString()).apply {
-                            remove("id")
-                            put("date", LocalDate.now().toString())
-                            put("source", "Повтор сохранённого блюда")
-                        }
-                    )
+                    repeatMeal(r)
                     d.dismiss()
                     render()
                 }
@@ -946,20 +1025,48 @@ class MainActivity : ComponentActivity() {
         d.show()
     }
 
+    private fun repeatMeal(r: JSONObject) {
+        store.put(
+            JSONObject(r.toString()).apply {
+                remove("id")
+                put("date", LocalDate.now().toString())
+                put("source", "Повтор сохранённого блюда")
+            }
+        )
+        toast("Добавлено на сегодня · " + r.optString("title"))
+    }
+
     private fun meals() {
         val c = column().apply { setPadding(dp(20), dp(12), dp(20), dp(12)) }
-        c.addView(text("Сохраните блюдо один раз — повторяйте без подсчётов.", 15f, muted))
-        c.addView(button("+ Сохранить блюдо") { editor("meal") })
-        store
-            .records()
-            .filter { it.optString("kind") == "meal" }
-            .distinctBy { it.optString("title") }
-            .forEach { r -> c.addView(button(r.optString("title")) { detail(r) }) }
-        AlertDialog.Builder(this)
-            .setTitle("Мои блюда")
-            .setView(ScrollView(this).apply { addView(c) })
-            .setNegativeButton("Закрыть", null)
-            .show()
+        val dialog =
+            AlertDialog.Builder(this)
+                .setTitle("Мои блюда")
+                .setView(ScrollView(this).apply { addView(c) })
+                .setNegativeButton("Закрыть", null)
+                .create()
+        c.addView(
+            button("+ Сохранить блюдо") {
+                dialog.dismiss()
+                editor("meal")
+            }
+        )
+        val meals =
+            store
+                .records()
+                .asReversed()
+                .filter { it.optString("kind") == "meal" }
+                .distinctBy { it.optString("title") }
+        if (meals.isNotEmpty()) c.addView(text("Добавить на сегодня", 15f, muted))
+        meals.forEach { r ->
+            c.addView(
+                button("＋  " + r.optString("title")) {
+                    dialog.dismiss()
+                    repeatMeal(r)
+                    render()
+                }
+            )
+        }
+        dialog.show()
     }
 
     private fun timer() {
@@ -1326,7 +1433,7 @@ class MainActivity : ComponentActivity() {
     ) {
         val key = Vault(this).read()
         if (key == null) {
-            toast("Сначала добавьте ключ: Настройки → AI")
+            aiSettings { consent(message, hasPhoto, action) }
             return
         }
         val c =
@@ -1351,6 +1458,47 @@ class MainActivity : ComponentActivity() {
     private fun settings() {
         section(body, "Ваше пространство", "Всё дополнительное — по вашему выбору")
         card(body) {
+            addView(text("Подключения", 20f, ink, true))
+            addView(
+                text(
+                    "Сон, шаги и тренировки загружаются по нажатию. Только чтение, без передачи в AI.",
+                    14f,
+                    muted,
+                )
+            )
+            addView(button("Загрузить из Health Connect · 7 дней") { healthSetup() })
+            addView(
+                button(
+                    if (prefs.getBoolean("calendarImportConfirmed", false))
+                        "Обновить визиты · ${prefs.getInt("calendarDays",30)} дн."
+                    else "Календарь · найти визиты"
+                ) {
+                    calendarSetup()
+                }
+            )
+            addView(button("Календарь · настройки поиска") { calendarSetup(true) })
+            if (
+                store.records().any {
+                    it.optString("id").startsWith("calendar-") &&
+                        !it.optBoolean("userEdited") &&
+                        it.optString("state") != "done"
+                }
+            )
+                addView(button("Убрать прежний импорт календаря") { removeCalendarImports() })
+        }
+        card(body) {
+            addView(text("AI · свой ключ OpenAI", 20f, ink, true))
+            addView(
+                text(
+                    if (Vault(this@MainActivity).read() != null) "Ключ сохранён в Android Keystore"
+                    else "Не подключён · основные функции работают офлайн",
+                    14f,
+                    muted,
+                )
+            )
+            addView(button("Настроить AI") { aiSettings() })
+        }
+        card(body) {
             addView(text("Что показывать сегодня", 20f, ink, true))
             listOf(
                     "mind" to "Самочувствие",
@@ -1371,30 +1519,6 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 }
-        }
-        card(body) {
-            addView(text("Подключения", 20f, ink, true))
-            addView(
-                text(
-                    "Только чтение. Импорт запускаете вы. Ручные записи доступны всегда.",
-                    14f,
-                    muted,
-                )
-            )
-            addView(button("Health Connect · последние 7 дней") { healthSetup() })
-            addView(button("Календарь · выбрать источники") { calendarSetup() })
-        }
-        card(body) {
-            addView(text("AI · свой ключ OpenAI", 20f, ink, true))
-            addView(
-                text(
-                    if (Vault(this@MainActivity).read() != null) "Ключ сохранён в Android Keystore"
-                    else "Не подключён · основные функции работают офлайн",
-                    14f,
-                    muted,
-                )
-            )
-            addView(button("Настроить AI") { aiSettings() })
         }
         card(body) {
             addView(text("Ваши данные", 20f, ink, true))
@@ -1458,54 +1582,107 @@ class MainActivity : ComponentActivity() {
             )
     }
 
-    private fun aiSettings() {
+    private fun aiSettings(connected: (() -> Unit)? = null) {
         val form = column().apply { setPadding(dp(20), dp(8), dp(20), dp(12)) }
+        val saved = Vault(this).read() != null
+        val key =
+            input(form, if (saved) "Новый ключ OpenAI" else "Вставьте ключ OpenAI").apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+                setSaveEnabled(false)
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            }
+        val feedback = text("", 15f, Color.rgb(152, 55, 35), true).apply { visibility = View.GONE }
+        form.addView(feedback)
         form.addView(
             text(
-                "Прямые запросы к OpenAI, без аккаунта Тихо и посредника. Долгоживущий ключ на телефоне несёт остаточный риск при компрометации устройства. Данные отправляются только после вашего согласия. Проверка ключа не передаёт здоровье.",
+                "Записи отправляются в OpenAI только с вашего согласия. Проверка не передаёт личные данные. Если список моделей закрыт для ключа, возможен короткий платный запрос «Reply OK».",
                 14f,
                 muted,
             )
         )
-        val key =
-            input(form, "Вставьте ключ OpenAI").apply {
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-                setSaveEnabled(false)
-            }
-        val d =
+        form.addView(
+            text(
+                "Ключ зашифрован на телефоне. При взломе устройства им могут воспользоваться.",
+                13f,
+                muted,
+            )
+        )
+        val builder =
             AlertDialog.Builder(this)
-                .setTitle("AI · OpenAI")
-                .setView(form)
+                .setTitle(if (saved) "Управление ключом" else "Подключить OpenAI")
+                .setView(ScrollView(this).apply { addView(form) })
                 .setNegativeButton("Закрыть", null)
-                .setNeutralButton("Удалить ключ") { _, _ ->
-                    Vault(this).clear()
-                    render()
-                }
                 .setPositiveButton("Проверить и сохранить", null)
-                .create()
+        if (saved)
+            builder.setNeutralButton("Удалить ключ") { _, _ ->
+                Vault(this).clear()
+                render()
+            }
+        val d = builder.create()
+        d.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         d.setOnShowListener {
-            d.getButton(-1).setOnClickListener {
-                val value = key.text.toString().trim()
-                if (value.isBlank()) {
-                    toast("Вставьте ключ")
+            val submit = d.getButton(-1)
+            key.setOnEditorActionListener { _, action, _ ->
+                if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE) false
+                else {
+                    if (submit.isEnabled) submit.performClick()
+                    true
+                }
+            }
+            submit.setOnClickListener {
+                val value =
+                    key.text
+                        .toString()
+                        .trim()
+                        .removePrefix("OPENAI_API_KEY=")
+                        .trim()
+                        .removeSurrounding("\"")
+                        .removeSurrounding("'")
+                        .trim()
+                if (value.isEmpty() || value.any { it.code !in 33..126 }) {
+                    key.error = "Вставьте один ключ без пробелов"
                     return@setOnClickListener
                 }
-                key.setText("")
-                runJob("Проверка ключа без медицинских данных…") {
-                    withContext(Dispatchers.IO) {
-                        Cloud.verify(value)
+                submit.isEnabled = false
+                submit.text = "Проверяем…"
+                feedback.visibility = View.GONE
+                key.isEnabled = false
+                d.getButton(-3)?.isEnabled = false
+                lifecycleScope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { Cloud.verify(value) }
+                        if (!d.isShowing) return@launch
                         Vault(this@MainActivity).save(value)
+                        d.dismiss()
+                        if (connected != null) connected()
+                        else {
+                            render()
+                            toast("OpenAI подключён")
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (!d.isShowing) return@launch
+                        feedback.text =
+                            when (e) {
+                                is ApiFailure -> e.message
+                                is java.io.IOException ->
+                                    "Не удалось связаться с OpenAI. Проверьте интернет и повторите."
+                                else ->
+                                    "Не удалось проверить или сохранить ключ. Попробуйте ещё раз."
+                            }
+                        feedback.visibility = View.VISIBLE
+                        submit.isEnabled = true
+                        submit.text = "Повторить"
+                        key.isEnabled = true
+                        d.getButton(-3)?.isEnabled = true
                     }
-                    key.setText("")
-                    d.dismiss()
-                    render()
                 }
             }
         }
         d.setOnDismissListener { key.setText("") }
         d.show()
-        d.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     private fun healthSetup() {
@@ -1520,16 +1697,17 @@ class MainActivity : ComponentActivity() {
                 .show()
             return
         }
-        AlertDialog.Builder(this)
-            .setTitle("Импорт за последние 7 дней")
-            .setMessage(
-                "Будут прочитаны сон, шаги и тренировки. Источники сохраняются. Шаги агрегируются Health Connect с учётом приоритета приложений. Данные не передаются AI."
-            )
-            .setNegativeButton("Отмена", null)
-            .setPositiveButton("Разрешить и импортировать") { _, _ ->
-                healthPermission.launch(HealthImport.permissions)
-            }
-            .show()
+        runJob("Проверяем доступ…") {
+            val client =
+                androidx.health.connect.client.HealthConnectClient.getOrCreate(this@MainActivity)
+            if (
+                client.permissionController
+                    .getGrantedPermissions()
+                    .containsAll(HealthImport.permissions)
+            ) {
+                importHealth()
+            } else healthPermission.launch(HealthImport.permissions)
+        }
     }
 
     private fun importHealth() {
@@ -1540,134 +1718,138 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun calendarSetup() {
+    private fun calendarSetup(settingsOnly: Boolean = false) {
         askPermission(Manifest.permission.READ_CALENDAR) {
-            val calendars = mutableListOf<Pair<Long, String>>()
-            runCatching {
-                    contentResolver
-                        .query(
-                            CalendarContract.Calendars.CONTENT_URI,
-                            arrayOf(
-                                CalendarContract.Calendars._ID,
-                                CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
-                            ),
-                            null,
-                            null,
-                            null,
-                        )
-                        ?.use { c ->
-                            while (c.moveToNext()) calendars.add(c.getLong(0) to c.getString(1))
-                        }
-                }
-                .onFailure { toast("Календарь недоступен") }
-            if (calendars.isEmpty()) {
-                toast("Календари не найдены. Ручные встречи доступны")
-                return@askPermission
+            runJob("Читаем список календарей…") {
+                val sources =
+                    withContext(Dispatchers.IO) { CalendarImport.visibleSources(this@MainActivity) }
+                if (sources.isEmpty())
+                    toast("Видимые календари не найдены. Встречу можно добавить вручную")
+                else if (settingsOnly) configureCalendarImport(sources)
+                else if (prefs.getBoolean("calendarImportConfirmed", false))
+                    importCalendarVisits(calendarIds(sources))
+                else confirmCalendarImport(sources)
             }
-            val selected = BooleanArray(calendars.size)
-            AlertDialog.Builder(this)
-                .setTitle("Выберите календари")
-                .setMultiChoiceItems(calendars.map { it.second }.toTypedArray(), selected) { _, i, b
-                    ->
-                    selected[i] = b
-                }
-                .setNegativeButton("Отмена", null)
-                .setPositiveButton("Выбрать период") { _, _ ->
-                    val ids = calendars.filterIndexed { i, _ -> selected[i] }.map { it.first }
-                    if (ids.isEmpty()) toast("Не выбран календарь") else calendarRange(ids)
-                }
-                .show()
         }
     }
 
-    private fun calendarRange(ids: List<Long>) {
-        val form = column().apply { setPadding(dp(20), dp(8), dp(20), dp(12)) }
-        val from = input(form, "С · ГГГГ-ММ-ДД", LocalDate.now().toString())
-        val to = input(form, "По · ГГГГ-ММ-ДД", LocalDate.now().plusDays(30).toString())
+    private fun calendarIds(sources: List<CalendarImport.Source>): List<Long> {
+        val saved = prefs.getStringSet("calendarSourceIds", null)
+        return sources.filter { saved == null || it.id.toString() in saved }.map { it.id }
+    }
+
+    private fun confirmCalendarImport(sources: List<CalendarImport.Source>) {
+        val ids = calendarIds(sources)
+        val names = sources.filter { it.id in ids }.map { it.name }
+        val summary =
+            names.take(3).joinToString() + if (names.size > 3) " и ещё ${names.size - 3}" else ""
+        val today = LocalDate.now()
+        val days = prefs.getInt("calendarDays", 30)
         AlertDialog.Builder(this)
-            .setTitle("Период импорта")
-            .setView(form)
+            .setTitle("Найти визиты в календаре")
+            .setMessage(
+                "Сегодня и ещё $days дн. · до ${dateLabel(today.plusDays(days.toLong()).toString())}\n" +
+                    "Календари · ${summary.ifBlank { "не выбраны" }}\n\n" +
+                    "Ищем визиты по словам в названии, например «стоматолог» или «УЗИ». Без AI и фоновой синхронизации."
+            )
             .setNegativeButton("Отмена", null)
-            .setPositiveButton("Импортировать выбранное") { _, _ ->
-                runCatching {
-                        val a = LocalDate.parse(from.text.toString())
-                        val b = LocalDate.parse(to.text.toString())
-                        require(!b.isBefore(a) && b.isBefore(a.plusDays(367)))
-                        val start =
-                            a.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        val end =
-                            b.plusDays(1)
-                                .atStartOfDay(ZoneId.systemDefault())
-                                .toInstant()
-                                .toEpochMilli()
-                        val uri =
-                            CalendarContract.Instances.CONTENT_URI.buildUpon()
-                                .also {
-                                    ContentUris.appendId(it, start)
-                                    ContentUris.appendId(it, end)
-                                }
-                                .build()
-                        val candidates = mutableListOf<JSONObject>()
-                        contentResolver
-                            .query(
-                                uri,
-                                arrayOf(
-                                    CalendarContract.Instances.EVENT_ID,
-                                    CalendarContract.Instances.TITLE,
-                                    CalendarContract.Instances.BEGIN,
-                                    CalendarContract.Instances.CALENDAR_ID,
-                                ),
-                                "${CalendarContract.Instances.CALENDAR_ID} IN (${ids.joinToString(",") { "?" }})",
-                                ids.map { it.toString() }.toTypedArray(),
-                                null,
-                            )
-                            ?.use { c ->
-                                while (c.moveToNext()) {
-                                    candidates.add(
-                                        JSONObject()
-                                            .put("id", "calendar-${c.getLong(0)}-${c.getLong(2)}")
-                                            .put("kind", "visit")
-                                            .put("title", c.getString(1) ?: "Встреча")
-                                            .put(
-                                                "date",
-                                                Instant.ofEpochMilli(c.getLong(2))
-                                                    .atZone(ZoneId.systemDefault())
-                                                    .toLocalDate()
-                                                    .toString(),
-                                            )
-                                            .put("state", "planned")
-                                            .put("source", "Выбранный календарь · ручной импорт")
-                                    )
-                                }
-                            }
-                        selectCalendarEvents(candidates)
-                    }
-                    .onFailure { toast("Проверьте даты и разрешение календаря") }
+            .setNeutralButton("Настроить") { _, _ -> configureCalendarImport(sources) }
+            .setPositiveButton("Найти визиты") { _, _ ->
+                if (ids.isEmpty()) toast("Выберите хотя бы один календарь")
+                else importCalendarVisits(ids)
             }
             .show()
     }
 
-    private fun selectCalendarEvents(records: List<JSONObject>) {
-        if (records.isEmpty()) {
-            toast("В выбранном периоде нет событий")
-            return
-        }
-        val selected = BooleanArray(records.size)
+    private fun configureCalendarImport(sources: List<CalendarImport.Source>) {
+        val choices = arrayOf("7 дней", "30 дней", "90 дней")
+        val periods = intArrayOf(7, 30, 90)
+        val selected = periods.indexOf(prefs.getInt("calendarDays", 30)).coerceAtLeast(0)
         AlertDialog.Builder(this)
-            .setTitle("Какие встречи сохранить?")
-            .setMultiChoiceItems(
-                records
-                    .map { "${dateLabel(it.optString("date"))} · ${it.optString("title")}" }
-                    .toTypedArray(),
-                selected,
-            ) { _, i, b ->
-                selected[i] = b
+            .setTitle("Период поиска")
+            .setSingleChoiceItems(choices, selected) { dialog, index ->
+                dialog.dismiss()
+                chooseCalendarSources(sources, periods[index])
             }
             .setNegativeButton("Отмена", null)
-            .setPositiveButton("Сохранить выбранные") { _, _ ->
-                records.filterIndexed { i, _ -> selected[i] }.forEach { store.put(it) }
+            .show()
+    }
+
+    private fun chooseCalendarSources(sources: List<CalendarImport.Source>, days: Int) {
+        val chosen = calendarIds(sources).toMutableSet()
+        val checked = BooleanArray(sources.size) { sources[it].id in chosen }
+        AlertDialog.Builder(this)
+            .setTitle("Календари для поиска")
+            .setMultiChoiceItems(sources.map { it.name }.toTypedArray(), checked) { _, i, selected
+                ->
+                if (selected) chosen.add(sources[i].id) else chosen.remove(sources[i].id)
+            }
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Готово") { _, _ ->
+                if (chosen.isEmpty()) {
+                    toast("Выбор не изменён. Нужен хотя бы один календарь")
+                    return@setPositiveButton
+                }
+                prefs
+                    .edit()
+                    .putStringSet("calendarSourceIds", chosen.map(Long::toString).toSet())
+                    .putInt("calendarDays", days)
+                    .putBoolean("calendarImportConfirmed", false)
+                    .apply()
                 render()
-                toast("Сохранено: ${selected.count { it }}. Остальные события не импортированы")
+                confirmCalendarImport(sources)
+            }
+            .show()
+    }
+
+    private fun importCalendarVisits(ids: List<Long>) {
+        if (ids.isEmpty()) {
+            toast("Выберите хотя бы один календарь в настройках поиска")
+            return
+        }
+        runJob("Ищем визиты в календаре…") {
+            val records =
+                withContext(Dispatchers.IO) {
+                    CalendarImport.read(
+                        this@MainActivity,
+                        ids,
+                        prefs.getInt("calendarDays", 30).toLong(),
+                    )
+                }
+            val existing = store.records().associateBy { it.optString("id") }
+            val deleted = store.data.optJSONArray("deletedIds")
+            val blocked = (0 until (deleted?.length() ?: 0)).map { deleted!!.optString(it) }.toSet()
+            val fresh =
+                records.filter { it.optString("id") !in existing && it.optString("id") !in blocked }
+            records
+                .filter { existing[it.optString("id")]?.optString("state") != "done" }
+                .forEach(store::put)
+            prefs.edit().putBoolean("calendarImportConfirmed", true).apply()
+            render()
+            toast(
+                if (records.isEmpty()) "Подходящих визитов нет. Можно добавить встречу вручную"
+                else "Новых визитов: ${fresh.size}"
+            )
+        }
+    }
+
+    private fun removeCalendarImports() {
+        val imported =
+            store.records().filter {
+                it.optString("id").startsWith("calendar-") &&
+                    !it.optBoolean("userEdited") &&
+                    it.optString("state") != "done"
+            }
+        AlertDialog.Builder(this)
+            .setTitle("Убрать импортированные встречи?")
+            .setMessage(
+                "Удалим ${imported.size} неизменённых встреч, ранее импортированных из календаря, только из Тихо. Ручные и отредактированные встречи, а также события в календаре останутся."
+            )
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Убрать из Тихо") { _, _ ->
+                store.removeUneditedCalendarImports()
+                render()
+                toast("Импортированные встречи удалены")
             }
             .show()
     }

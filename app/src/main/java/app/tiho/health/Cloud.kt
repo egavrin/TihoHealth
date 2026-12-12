@@ -87,10 +87,27 @@ object Cloud {
     private fun result(c: HttpURLConnection): String {
         try {
             val status = c.responseCode
-            if (status !in 200..299)
-                throw IllegalStateException(
-                    "OpenAI: HTTP $status. Проверьте ключ, доступ и лимиты. Данные не изменены."
+            if (status !in 200..299) {
+                val error =
+                    runCatching {
+                            c.errorStream?.bufferedReader()?.use {
+                                val buffer = CharArray(8192)
+                                var count = 0
+                                while (count < buffer.size) {
+                                    val n = it.read(buffer, count, buffer.size - count)
+                                    if (n <= 0) break
+                                    count += n
+                                }
+                                JSONObject(String(buffer, 0, count)).optJSONObject("error")
+                            }
+                        }
+                        .getOrNull()
+                throw ApiFailure(
+                    status,
+                    error?.optString("code").orEmpty(),
+                    error?.optString("message").orEmpty(),
                 )
+            }
             return c.inputStream.bufferedReader().use { it.readText() }
         } finally {
             c.disconnect()
@@ -98,7 +115,31 @@ object Cloud {
     }
 
     fun verify(key: String) {
-        result(connection("models", key))
+        try {
+            val models = JSONObject(result(connection("models", key)))
+            check(models.has("data")) { "Не удалось проверить ответ OpenAI" }
+        } catch (error: ApiFailure) {
+            if (!error.canProbe) throw error
+            // Restricted keys may allow Responses without permission to enumerate models.
+            val probe =
+                JSONObject()
+                    .put("model", "gpt-4.1-mini")
+                    .put("input", "Reply OK")
+                    .put("max_output_tokens", 16)
+                    .put("store", false)
+            check(postResponse(key, probe).has("output")) { "Не удалось проверить ответ OpenAI" }
+        }
+    }
+
+    private fun postResponse(key: String, body: JSONObject): JSONObject {
+        val c =
+            connection("responses", key).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+        c.outputStream.use { it.write(body.toString().toByteArray()) }
+        return JSONObject(result(c))
     }
 
     fun draft(key: String, text: String, photo: File?): String {
@@ -129,14 +170,7 @@ object Cloud {
                     "input",
                     JSONArray().put(JSONObject().put("role", "user").put("content", content)),
                 )
-        val c =
-            connection("responses", key).apply {
-                requestMethod = "POST"
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-            }
-        c.outputStream.use { it.write(body.toString().toByteArray()) }
-        val out = JSONObject(result(c)).getJSONArray("output")
+        val out = postResponse(key, body).getJSONArray("output")
         val texts = mutableListOf<String>()
         for (i in 0 until out.length()) {
             val parts = out.getJSONObject(i).optJSONArray("content") ?: continue
