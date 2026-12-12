@@ -154,7 +154,10 @@ class Emulator:
         self.find(("A reminder to book the visit?", "Напомнить записаться на приём?"))
         self.tap(("Why now", "Почему сейчас"))
         self.find(("There’s no reminder linked", "Связанного напоминания"), contains=True)
-        self.screenshot("why-now", plan)
+        source = self.find(plan + " · ", contains=True)
+        label = source.get("text") or source.get("content-desc")
+        require(label.startswith(plan + " · ") and len(label) > len(plan) + 3, "Expected plan and source date")
+        self.screenshot("why-now", label)
         self.log("PASS the user can inspect an opt-in suggestion without granting notification access")
 
     def journey(self, extended):

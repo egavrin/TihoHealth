@@ -109,7 +109,9 @@ class DocumentReader(context: Context, parameters: WorkerParameters) : Coroutine
                         currentCoroutineContext().ensureActive()
                         if (Vault(c).read()!=key || !status(ReviewPhase.CLOUD) ||
                             !DocumentQueue.markPaid(c,document,ticket)) return ReviewPhase.INTERRUPTED
-                        val answer = Cloud.ask(key, OCR, "Transcribe this one page.",temporary,Cloud.Task.LAB)
+                        val answer = Cloud.ask(key, OCR, "Transcribe this one page.",temporary,Cloud.Task.LAB) {
+                            if (!current() || !DocumentQueue.permits(c, document)) throw CancellationException()
+                        }
                         currentCoroutineContext().ensureActive()
                         if (!current() || Vault(c).read()!=key || !DocumentQueue.permits(c,document))
                             return ReviewPhase.INTERRUPTED

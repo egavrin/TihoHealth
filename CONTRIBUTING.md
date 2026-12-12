@@ -20,6 +20,8 @@ py -3 qa/smoke.py --serial emulator-5554
 
 In a local WSL checkout use `python3 qa/smoke.py --serial emulator-5554` with the Linux SDK. The command builds a separate debug application with [an init script](qa/smoke.gradle). It refuses a physical device or an existing smoke installation. It temporarily resizes the emulator, enters a fictional note in Timeline, expands, returns, saves, undoes, restarts and saves again. It restores the size and removes its own installation. A missing expected result exits nonzero. Find the report, build log and screenshots in `build/smoke/<UTC timestamp>/`. Copy evidence outside build directories before running clean.
 
+For composer, source, suggestion or release changes, also run `py -3 qa/smoke.py --serial emulator-5554 --extended`. The extended run uses the stock Android Files picker, queries a [fictional guide](qa/samples/harbor.pdf), opens the original pages, checks a missing answer, revisits an earlier turn after restart, and inspects an opt-in suggestion. Run on a fresh disposable AVD with Files at Recent or Downloads. The script removes only its temporary media row and its isolated smoke package. The [Russian version](qa/samples/mayak.pdf) is available for the separate first-use pass.
+
 This gate exercises the actual app without a key or providers. It cannot certify a signed migration, microphone, keyboard accessibility or external service. Test those separately when affected. Keep personal devices out of this workflow.
 
 ## Full build and workflow evidence

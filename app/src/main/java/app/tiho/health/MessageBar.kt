@@ -8,6 +8,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.Switch
 import androidx.core.widget.doAfterTextChanged
 
 internal val Context.russian get() = resources.configuration.locales[0].language == "ru"
@@ -33,9 +34,22 @@ internal class MessageBar(
     }
     private val send = a.iconAction(a.getString(R.string.send), R.drawable.ic_send) {
         if (isAttachedToWindow && (editor.text.isNotBlank() || desk.hasVoiceDraft())) {
-            desk.submit(editor.text.toString())
+            val approved = questionChoice.visibility == VISIBLE && questionChoice.isChecked
+            desk.submit(editor.text.toString(), online = approved)
         }
     }
+    val questionChoice = Switch(a).apply {
+        visibility = GONE
+        minHeight = a.dp(48)
+        setPadding(a.dp(11),0,a.dp(10),0)
+        switchPadding = a.dp(8)
+        setTextColor(Paper.pine)
+        textSize = 15f
+        setOnCheckedChangeListener { _, checked ->
+            if (isAttachedToWindow && visibility == VISIBLE) desk.onlineQuestions = checked
+        }
+    }
+
     private var binding = false
     private var reviewingVoice = false
     val editor: EditText = EditText(a).apply {
@@ -87,6 +101,14 @@ internal class MessageBar(
 
     private fun updateButtons() {
         val audio = desk.hasVoiceDraft()
+        val scope = desk.questionScope(editor.text.toString(),inConversation)
+        questionChoice.apply {
+            if (scope == null) visibility = GONE else {
+                text = scope
+                isChecked = desk.onlineQuestions
+                visibility = VISIBLE
+            }
+        }
         val ready = audio || editor.text.isNotBlank()
         if (painted == (ready to audio)) return
         painted = ready to audio

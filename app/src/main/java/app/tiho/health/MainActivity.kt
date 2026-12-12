@@ -1667,7 +1667,7 @@ class MainActivity : ComponentActivity() {
         form.addView(feedback)
         form.addView(
             text(
-                words("OpenAI API оплачивается отдельно. После подключения новые сканы для разбора отправляются в OpenAI автоматически, до 8 страниц. Это можно выключить. Проверка ключа не отправляет записи. Для ограниченного ключа возможен платный запрос «Reply OK».", "OpenAI API usage is billed separately. Connecting enables automatic review of new scans in OpenAI, up to 8 pages. You can turn it off. Key verification sends no entries. A restricted key may require a paid “Reply OK” check."),
+                words("OpenAI API оплачивается отдельно. После подключения новые сканы для разбора отправляются в OpenAI автоматически, до 8 страниц. Это можно выключить. Для других вопросов включите OpenAI рядом с отправкой. Выбор сохранится. Проверка ключа не отправляет записи. Для ограниченного ключа возможен платный запрос «Reply OK».", "OpenAI API usage is billed separately. Connecting enables automatic review of new scans in OpenAI, up to 8 pages. You can turn it off. For other questions, turn on OpenAI beside Send. Tiho remembers your choice. Key verification sends no entries. A restricted key may require a paid “Reply OK” check."),
                 14f,
                 muted,
             )
@@ -1687,12 +1687,14 @@ class MainActivity : ComponentActivity() {
                 .setPositiveButton(words("Проверить и сохранить", "Verify and save"), null)
         if (saved)
             builder.setNeutralButton(getString(R.string.ui_remove_key)) { _, _ ->
+                assistant.stopAnswer()
                 DocumentQueue.revoke(this)
                 Vault(this).clear()
                 getSharedPreferences("assistant", 0)
                     .edit()
                     .remove("fastFood")
                     .remove("transcribeOnStop")
+                    .remove("onlineQuestions")
                     .remove("documentOrigins")
                     .remove("includeMemories")
                     .apply()
@@ -1700,6 +1702,7 @@ class MainActivity : ComponentActivity() {
             }
         val d = builder.create()
         d.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        var verification: Job? = null
         d.setOnShowListener {
             val submit = d.getButton(-1)
             key.setOnEditorActionListener { _, action, _ ->
@@ -1728,10 +1731,11 @@ class MainActivity : ComponentActivity() {
                 feedback.visibility = View.GONE
                 key.isEnabled = false
                 d.getButton(-3)?.isEnabled = false
-                lifecycleScope.launch {
+                verification = lifecycleScope.launch {
                     try {
                         withContext(Dispatchers.IO) { Cloud.verify(value) }
                         if (!d.isShowing) return@launch
+                        assistant.stopAnswer()
                         DocumentQueue.revoke(this@MainActivity)
                         Vault(this@MainActivity).save(value)
                         val options = getSharedPreferences("assistant",0)
@@ -1742,6 +1746,7 @@ class MainActivity : ComponentActivity() {
                                 .edit()
                                 .remove("fastFood")
                                 .remove("transcribeOnStop")
+                                .remove("onlineQuestions")
                                 .remove("documentOrigins")
                                 .remove("includeMemories")
                                 .apply()
@@ -1772,7 +1777,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        d.setOnDismissListener { key.setText("") }
+        d.setOnDismissListener { verification?.cancel();key.setText("") }
         d.show()
     }
 

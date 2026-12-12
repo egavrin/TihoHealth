@@ -148,6 +148,7 @@ internal class JournalDock(
         setBackgroundColor(Paper.page)
         with(a) {
             setPadding(dp(13), dp(6), dp(13), dp(2))
+            addView(capture.questionChoice,LayoutParams(-1,-2))
             addView(capture, LayoutParams(-1, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
             rule(this@JournalDock, 10, 3)
             for ((i, name) in names.withIndex()) {
