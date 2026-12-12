@@ -202,7 +202,7 @@
     <string name="ui_delete_reading">"Delete reading"</string>
     <string name="ui_delete_the_original_and_1_s">"Delete the original and %1$d linked entries from this device?"</string>
     <string name="ui_delete_this_entry_linked_tasks_will">"Delete this entry? Linked tasks will keep a reference to the removed source."</string>
-    <string name="ui_describe_a_meal">"Describe a meal"</string>
+    <string name="ui_describe_a_meal">"Write a description"</string>
     <string name="ui_describe_the_meal_in_the_photo">"Describe the meal in the photo."</string>
     <string name="ui_describe_the_meal_in_the_photo_2">"Describe the meal in the photo"</string>
     <string name="ui_device_data">"Device data"</string>
@@ -340,7 +340,7 @@
     <string name="ui_lab_reference_as_printed">"Lab reference as printed"</string>
     <string name="ui_lab_results">"Lab results"</string>
     <string name="ui_lab_results_2">"Lab results"</string>
-    <string name="ui_last_7_days">"Last 7 days  →"</string>
+    <string name="ui_last_7_days">"Last 7 days"</string>
     <string name="ui_last_week_averaged_1_s_2">" Last week averaged %1$s (%2$d out of 7)."</string>
     <string name="ui_latest">"Latest · "</string>
     <string name="ui_latest_entries">"Latest entries"</string>
@@ -355,7 +355,7 @@
     <string name="ui_linked_entry_removed">"Linked entry removed"</string>
     <string name="ui_linked_reading">"Linked reading"</string>
     <string name="ui_local_data_deleted">"Local data deleted"</string>
-    <string name="ui_log_a_meal">"＋ Log a meal"</string>
+    <string name="ui_log_a_meal">"Enter serving and nutrition"</string>
     <string name="ui_log_sleep">"Log sleep"</string>
     <string name="ui_manage_android_notifications">"Manage Android notifications"</string>
     <string name="ui_manual_entry">"Manual entry"</string>

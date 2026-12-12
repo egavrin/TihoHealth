@@ -287,6 +287,11 @@ class CompanionDesk(private val a: MainActivity) {
 
     fun mealCamera() = photo(false, false)
 
+    fun writeMeal() {
+        focusInput=true
+        open(true)
+    }
+
     fun mealVoice() {
         fun start() {
             open(true)
@@ -1771,7 +1776,7 @@ class CompanionDesk(private val a: MainActivity) {
             }
         compose = box
         c.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = a.dp(8) })
-        val contextHint = a.text(a.words("Можно сохранить на телефоне или спросить OpenAI.","Save on this device or ask OpenAI."),14f,Paper.muted)
+        val contextHint = a.text(a.words("Сохранение работает без интернета.","You can save a meal offline."),14f,Paper.muted)
         val buttons = a.row().apply { gravity = Gravity.CENTER_VERTICAL }
         if (!withAudio)
             buttons.addView(a.iconAction(a.getString(R.string.talk),R.drawable.ic_talk){ record() })
@@ -1783,15 +1788,17 @@ class CompanionDesk(private val a: MainActivity) {
         })
         box.doAfterTextChanged { state.draft(true, it.toString()) }
         if (!picture.exists()) writeContext(c, true)
-        pair(side, a.getString(R.string.ui_camera), a.getString(R.string.ui_gallery), { photo(false, false) }, { photo(false, true) })
-        shortcutsRow(
-            side,
-            a.getString(R.string.ui_scan_qr_or_barcode) to { photo(true, false) },
-            a.getString(R.string.ui_code_from_photo) to { photo(true, true) },
-        )
+        side.addView(a.eyebrow(a.words("К блюду","Add to this meal")))
+        side.addView(a.action(a.getString(R.string.ui_camera),R.drawable.ic_camera) { photo(false,false) })
+        side.addView(a.action(a.getString(R.string.ui_gallery),R.drawable.ic_attach) { photo(false,true) })
+        side.addView(a.action(a.getString(R.string.ui_scan_qr_or_barcode),R.drawable.ic_scan) { photo(true,false) })
+        side.addView(a.action(a.getString(R.string.ui_code_from_photo),R.drawable.ic_paper) { photo(true,true) })
         if (!picture.exists())
             side.addView(a.action(a.getString(R.string.ui_attach_data), R.drawable.ic_plus) { confirm(true) })
-        shortcutsRow(side, a.getString(R.string.ui_conversation_3) to { open(false) }, a.getString(R.string.ui_clear) to { newChat(true) })
+        a.rule(side)
+        side.addView(a.action(a.getString(R.string.ui_conversation_3),R.drawable.ic_book) { open(false) })
+        if (withAudio || rawDraft.isNotBlank() || picture.exists() || parsed!=null || prefs.contains("hash"))
+            side.addView(a.action(a.getString(R.string.ui_clear),R.drawable.ic_close,arrow=false) { newChat(true) })
         val desk = page()
         desk.display(a.words("Моя еда","My meal"),AdaptiveColumns(a, c, side, divided = true))
         desk.followEditor(box, buttons, contextHint)

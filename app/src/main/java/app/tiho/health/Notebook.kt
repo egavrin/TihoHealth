@@ -138,6 +138,10 @@ internal class JournalDock(
     private val names = resources.getStringArray(R.array.destinations)
     private val capture = MessageBar(a)
     private val nav = a.row()
+    private val labels=mutableListOf<TextView>()
+    private val needed=IntArray(names.size)
+    private val normalSize=android.util.TypedValue.applyDimension(
+        android.util.TypedValue.COMPLEX_UNIT_SP,12f,resources.displayMetrics)
 
     init {
         orientation = VERTICAL
@@ -160,6 +164,8 @@ internal class JournalDock(
                         addView(NavigationIcon(a, i, tint), LayoutParams(dp(24), dp(24)))
                         addView(
                             text(name, 12f, tint, i == page).apply {
+                                labels.add(this)
+                                needed[i]=maxOf(dp(48),kotlin.math.ceil(paint.measureText(name)).toInt()+dp(8))
                                 gravity = Gravity.CENTER
                                 setPadding(0, dp(2), 0, 0)
                                 importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -181,11 +187,16 @@ internal class JournalDock(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        val scale = resources.configuration.fontScale
-        val labels = w >= a.dp(311) * scale
-        for (i in 0 until nav.childCount) {
-            val item = nav.getChildAt(i) as LinearLayout
-            item.getChildAt(1).visibility = if (labels) VISIBLE else GONE
+        // Keep destination names visible. At large font sizes give longer words more space
+        // before fitting type. The four touch targets retain at least 48 dp on supported widths.
+        val available=minOf(w-paddingLeft-paddingRight,a.dp(620))
+        val uniform=needed.max()*names.size<=available
+        val fit=(available.toFloat()/needed.sum()).coerceIn(0f,1f)
+        val size=(normalSize*fit).coerceAtLeast(a.dp(12).toFloat())
+        for (i in labels.indices) {
+            val item=nav.getChildAt(i)
+            item.layoutParams.width=if(uniform) 0 else (needed[i]*fit).toInt()
+            if(labels[i].textSize!=size) labels[i].setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,size)
         }
         fun widthFor(limit: Int) =
             if (w > a.dp(limit + 24)) a.dp(limit) else LayoutParams.MATCH_PARENT

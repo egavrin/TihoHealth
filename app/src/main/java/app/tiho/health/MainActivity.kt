@@ -505,7 +505,14 @@ class MainActivity : ComponentActivity() {
             background = bg(Paper.faint, 16)
             setPadding(dp(12), dp(3), dp(4), dp(3))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            addView(text(r.label, 15f, Paper.ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+            setOnApplyWindowInsetsListener { v,insets ->
+                v.visibility=if(insets.isVisible(WindowInsets.Type.ime())) View.GONE else View.VISIBLE
+                insets
+            }
+            addView(text(r.label, 15f, Paper.ink, true).apply {
+                maxLines=2
+                ellipsize=android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(
                 action(getString(R.string.undo), arrow = false) {
                     if (receipt !== r) return@action
@@ -565,6 +572,7 @@ class MainActivity : ComponentActivity() {
                     if (page == 1) timelinePosition.toStart()
                 } else {
                     finishWelcome()
+                    forgetReceipt()
                     page = destination
                     render()
                 }
@@ -1342,14 +1350,16 @@ class MainActivity : ComponentActivity() {
     }
 
     internal fun repeatMeal(r: JSONObject) {
-        store.put(
-            JSONObject(r.toString()).apply {
-                remove("id")
-                put("date", LocalDate.now().toString())
-                put("source", getString(R.string.ui_repeated_saved_meal))
-            }
-        )
-        toast(getString(R.string.ui_added_for_today) + r.optString("title"))
+        val copy=JSONObject(r.toString()).apply {
+            for(key in listOf("id","userEdited","modifiedAt","remindAt","state","sourceId","relatedIds")) remove(key)
+            put("captureId",java.util.UUID.randomUUID().toString())
+            put("date", LocalDate.now().toString())
+            put("source", getString(R.string.ui_repeated_saved_meal))
+        }
+        store.put(copy)
+        offerUndo(getString(R.string.ui_added_for_today) + copy.optString("title")) {
+            store.undoCapture(listOf(copy))
+        }
     }
 
     internal fun upcomingVisit(): JSONObject? =

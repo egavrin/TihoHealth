@@ -202,7 +202,7 @@
     <string name="ui_delete_reading">"Удалить показатель"</string>
     <string name="ui_delete_the_original_and_1_s">"Удалить оригинал и связанные записи (%1$d) с устройства?"</string>
     <string name="ui_delete_this_entry_linked_tasks_will">"Удалить запись? Связанные задачи сохранятся с пометкой об удалённом источнике."</string>
-    <string name="ui_describe_a_meal">"Описать блюдо"</string>
+    <string name="ui_describe_a_meal">"Написать, что было на столе"</string>
     <string name="ui_describe_the_meal_in_the_photo">"Разбери блюдо по снимку."</string>
     <string name="ui_describe_the_meal_in_the_photo_2">"Разбери блюдо на фото"</string>
     <string name="ui_device_data">"Данные устройств"</string>
@@ -340,7 +340,7 @@
     <string name="ui_lab_reference_as_printed">"Референс лаборатории, дословно"</string>
     <string name="ui_lab_results">"Анализы"</string>
     <string name="ui_lab_results_2">"Результаты анализов"</string>
-    <string name="ui_last_7_days">"Записи за 7 дней  →"</string>
+    <string name="ui_last_7_days">"Записи за 7 дней"</string>
     <string name="ui_last_week_averaged_1_s_2">" За предыдущую неделю — %1$s (%2$d из 7)."</string>
     <string name="ui_latest">"Последняя · "</string>
     <string name="ui_latest_entries">"Последние записи"</string>
@@ -355,7 +355,7 @@
     <string name="ui_linked_entry_removed">"Связанная запись удалена"</string>
     <string name="ui_linked_reading">"Связанный показатель"</string>
     <string name="ui_local_data_deleted">"Локальные данные удалены"</string>
-    <string name="ui_log_a_meal">"+ Сохранить блюдо"</string>
+    <string name="ui_log_a_meal">"Указать порцию и состав"</string>
     <string name="ui_log_sleep">"Отметить сон"</string>
     <string name="ui_manage_android_notifications">"Настроить уведомления в Android"</string>
     <string name="ui_manual_entry">"Ручная запись"</string>
@@ -561,7 +561,7 @@
     <string name="ui_readings_from_pdf">"Показатели из PDF"</string>
     <string name="ui_recent">"Недавно"</string>
     <string name="ui_recent_messages">"Последние сообщения"</string>
-    <string name="ui_record_a_description">"Голосом"</string>
+    <string name="ui_record_a_description">"Продиктовать"</string>
     <string name="ui_record_again">"Записать заново"</string>
     <string name="ui_record_new_audio_instead_cancel_to">"Заменить этот звук новой записью? При отмене останется текущая."</string>
     <string name="ui_record_voice_note">"Записать голос"</string>
