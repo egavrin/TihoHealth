@@ -34,7 +34,7 @@ internal data class LocalIntake(
         // Voice transcripts and keyboard submissions need not end in a question mark.
         // Used only for local retrieval and summaries. This never authorizes an upload.
         private val questionStart = Regex(
-            """(?iu)^(?:(?:а|и|подскажи|скажи|пожалуйста|please)[,\s]+)?(?:что|где|когда|сколько|како[йеяму]|какая|какие|какую|какого|каком|как|зачем|почему|чем|найди|покажи|what|which|how|when|where|why|show|find)\b"""
+            """(?iu)^(?:(?:а|и|подскажи|скажи|пожалуйста|please)[,\s]+)?(?:что|где|когда|сколько|как(?:ой|ое|ая|ие|ую|ого|ому|ом|их|ими|им)|как|зачем|почему|чем|найди|покажи|what|which|how|when|where|why|show|find)\b"""
         )
         fun asksForInformation(value:String):Boolean {
             val line=value.trim()

@@ -6,17 +6,18 @@ internal object DocumentAnswers {
 
     private val ignored = setOf(
         "покажи","какая","какие","какой","какое","сколько","когда","где","меня","было","есть","стоит","там",
-        "здесь","написано","указано","этой","этом","моих","моего","каком","странице","страница","страницу",
+        "какого","какой","каков","какому","который","нужно","здесь","написано","указано","этой","этом","моих","моего","каком","странице","страница","страницу",
         "такое","сказано","найди","пожалуйста","документе","документа","документ","значение","показатель","результат","анализ",
-        "what","where","when","was","the","that","this","are","you","can","please","find","show","result","value",
+        "would","could","should","please","what","where","when","was","the","that","this","are","you","can","please","find","show","result","value",
         "document","page","file","about","level","does","say","which","did","how","much","recorded","test","report"
     )
     private val numbers = Regex("""(?i)(?:стр(?:аниц\p{L}*)?\.?|page)\s*([0-9]{1,3})\b""")
     private val token = Regex("""[\p{L}\d]+(?:\.\d+)?""")
     private fun tokens(text: String) = token.findAll(LocalText.fold(text)).map { it.value }
+    private val suffixes = listOf("ами","ями","ого","ему","ому","ой","ей","ая","ие","ых","ую","ов","ах","а","я","у","ы","е","и","s")
     private fun stem(word: String): String {
         if (word.length < 5) return word
-        val suffix = listOf("ами","ями","ого","ему","ому","ой","ая","ие","ая","ых","ую","ов","ах","ки","а","я","у","ы","е","и","s")
+        val suffix = suffixes
             .firstOrNull { word.endsWith(it) && word.length-it.length>=4 }
         return if (suffix == null) word else word.dropLast(suffix.length)
     }
@@ -39,16 +40,33 @@ internal object DocumentAnswers {
         var best = 0
         var answer: Answer? = null
         for ((index,page) in data.pages.withIndex()) {
-            for (line in page.lineSequence()) {
-                if (line.isBlank()) continue
+            val lines = page.lineSequence().map(String::trim).filter(String::isNotBlank).toList()
+            for ((i,line) in lines.withIndex()) {
                 val available = tokens(line).map(::stem).toSet()
-                val matches = words.filter { word -> available.any { it == word || (word.length>=5 && it.startsWith(word)) } }
-                if (matches.size > best) {
-                    best = matches.size
-                    val excerpt = if (line.length < 320) LocalText.plain(line)
-                        else LocalText.excerpt(line,matches) ?: LocalText.plain(line).take(280)
-                    answer = Answer(index+1,excerpt)
+                val matches = words.filter { word -> word in available ||
+                    (word.length>=5 && word.all(Char::isLetter) && available.any { it.startsWith(word) }) }
+                if (matches.isEmpty()) continue
+                // With equal word coverage, prefer a statement or a measured value to a
+                // section heading or a question. Never assemble claims from different pages.
+                val sentence = line.last() in ".!。"
+                val value = line.any(Char::isDigit) && line.any(Char::isLetter)
+                val detail = when {
+                    line.endsWith('?') -> 0
+                    sentence || value -> 3
+                    available.size >= 6 -> 2
+                    else -> 1
                 }
+                val rank = 4 * matches.size + detail
+                if (rank <= best) continue
+                best = rank
+                val excerpt = when {
+                    line.length > 320 -> LocalText.excerpt(line,matches) ?: LocalText.plain(line).take(280)
+                    // A terse match may be the label above its answer. Keep a little contiguous context.
+                    detail == 1 && line.length < 75 -> lines.asSequence().drop(i).take(4)
+                        .joinToString("\n").take(280).trimEnd()
+                    else -> LocalText.plain(line)
+                }
+                answer = Answer(index+1,excerpt)
             }
         }
         return answer

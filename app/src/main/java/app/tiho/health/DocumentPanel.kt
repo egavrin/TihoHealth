@@ -18,7 +18,7 @@ internal class DocumentPanel(private val a: MainActivity, private val source: JS
     private val queue = DocumentQueue
     private val flow = DocumentFlow(a)
 
-    fun render(left: LinearLayout, side: LinearLayout, focus: () -> Unit) = with(a) {
+    fun render(left: LinearLayout, side: LinearLayout, selectedId:String?, temporary:String?, focus: () -> Unit) = with(a) {
         val header = column()
         val context = column()
         val content = column()
@@ -30,8 +30,13 @@ internal class DocumentPanel(private val a: MainActivity, private val source: JS
         val info = text("",14f,Paper.muted)
         header.addView(info)
         left.addView(header)
-        val message = store.records().lastOrNull {
+        val messages = store.records().filter {
             it.has("originalText") && it.optString("sourceId")==id
+        }
+        val message = when {
+            temporary != null -> JSONObject().put("originalText",temporary)
+            selectedId == null -> messages.lastOrNull()
+            else -> messages.find { it.optString("id") == selectedId }
         }
         val query = message?.optString("originalText").orEmpty()
         val question = LocalIntake.asksForInformation(query)

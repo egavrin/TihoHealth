@@ -747,6 +747,7 @@ class CompanionDesk(private val a: MainActivity) {
         prefs.edit { putString("documentContext", id) }
         lastPlan = null
         lastMessage = null
+        temporaryTurn = null
         focusInput = edit
         if (recorder == null && transcription == null) open(false)
     }
@@ -1027,7 +1028,7 @@ class CompanionDesk(private val a: MainActivity) {
         }
         if (currentDoc != null) {
             draft.editor.hint = words("Вопрос или заметка к файлу","Ask or add a note")
-            DocumentPanel(a,currentDoc).render(left,side) { sheet.edit(draft.editor) }
+            DocumentPanel(a,currentDoc).render(left,side,lastMessage,transient?.first) { sheet.edit(draft.editor) }
         } else if (!clip.isFile && local == null) {
             val older = recent.asReversed().filter { it.optString("id") != shown?.optString("id") }
             if (older.isNotEmpty()) {
@@ -1036,12 +1037,7 @@ class CompanionDesk(private val a: MainActivity) {
                 older.take(4).forEach { r ->
                     val doc = r.optString("kind") == "labSource"
                     side.addView(action(r.optString("title").take(72), if (doc) R.drawable.ic_paper else R.drawable.ic_write) {
-                        if (doc) focusDocument(r.getString("id")) else {
-                            lastMessage = r.getString("id")
-                            lastPlan = null
-                            temporaryTurn = null
-                            open()
-                        }
+                        if (doc) focusDocument(r.getString("id")) else revisit(r)
                     })
                 }
             }
