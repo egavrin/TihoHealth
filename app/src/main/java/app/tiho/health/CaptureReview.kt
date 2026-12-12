@@ -18,7 +18,6 @@ internal class CaptureReview(
     private val a: MainActivity,
     private val prefs: SharedPreferences,
     private val focus: Focus,
-    private val memory: PersonalMemory,
 ) {
     private val key = "chat.review"
     val active
@@ -101,7 +100,7 @@ internal class CaptureReview(
                     contentDescription = a.getString(R.string.ui_edit_text_1_s, raw)
                 }
             left.addView(transcript)
-            val reply = LocalReply(a, focus, memory)
+            val reply = LocalReply(a, focus)
             reply.write(plan, left, right)
             if (proposing) {
                 val choices = if (right.isEmpty()) right else left

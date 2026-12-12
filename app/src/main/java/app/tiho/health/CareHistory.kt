@@ -15,7 +15,7 @@ import org.json.JSONObject
 /** A local, source-linked view of care records and an explicitly saved visit note. */
 internal class CareHistory(private val a: MainActivity) {
     private val kinds = setOf("visit", "source", "task", "result", "lab", "labSource")
-    private val filters = listOf("Всё", "Визиты", "Анализы", "Источники", "Шаги", "Заметки")
+    private val filters get() = listOf(a.getString(R.string.ui_all), a.getString(R.string.ui_appointments), a.getString(R.string.ui_lab_results), a.getString(R.string.ui_sources), a.getString(R.string.ui_next_steps), a.getString(R.string.ui_notes))
     private val muted = Paper.muted
 
     private fun isQuestion(r: JSONObject) =
@@ -46,19 +46,19 @@ internal class CareHistory(private val a: MainActivity) {
                         LocalDate.parse(it)
                             .format(
                                 DateTimeFormatter.ofPattern(
-                                    "d MMMM yyyy",
-                                    Locale.forLanguageTag("ru"),
+                                    a.words("d MMMM yyyy","MMMM d, yyyy"),
+                                    a.resources.configuration.locales[0],
                                 )
                             )
                     }
                     .getOrDefault(it) + VisitTime.label(r)
-            } ?: "дата события не указана"
+            } ?: a.getString(R.string.ui_event_date_unknown)
 
     private fun name(r: JSONObject): String =
         when {
-            isBrief(r) -> "Заметка к визиту"
-            r.optBoolean("documentNote") -> "По документу"
-            isQuestion(r) -> "Вопросы к врачу"
+            isBrief(r) -> a.getString(R.string.ui_visit_brief)
+            r.optBoolean("documentNote") -> a.getString(R.string.ui_document_note_2)
+            isQuestion(r) -> a.getString(R.string.ui_questions_for_the_visit)
             else -> a.kindLabel(r.optString("kind"))
         }
 
@@ -83,11 +83,11 @@ internal class CareHistory(private val a: MainActivity) {
     private fun relatedLab(parent: LinearLayout, r: JSONObject) {
         val labId = r.optString("labId").takeIf { it.isNotBlank() } ?: return
         parent.addView(
-            a.button("Открыть связанный анализ") {
+            a.button(a.getString(R.string.ui_open_linked_result)) {
                 a.store
                     .records()
                     .find { it.optString("id") == labId && it.optString("kind") == "lab" }
-                    ?.let(a::detail) ?: a.toast("Связанный анализ удалён")
+                    ?.let(a::detail) ?: a.toast(a.getString(R.string.ui_the_linked_result_was_deleted))
             }
         )
     }
@@ -104,12 +104,12 @@ internal class CareHistory(private val a: MainActivity) {
         val page = a.column().apply { setPadding(a.dp(16), a.dp(8), a.dp(16), a.dp(12)) }
         page.addView(
             a.text(
-                "Визиты, результаты, исходные записи и следующие шаги. Даты анализов — даты измерений.",
+                a.getString(R.string.ui_visits_results_originals_and_next_steps),
                 14f,
                 muted,
             )
         )
-        val search = a.input(page, "Найти в истории")
+        val search = a.input(page, a.getString(R.string.ui_search_care_history_2))
         val select = Spinner(a)
         select.adapter = ArrayAdapter(a, android.R.layout.simple_spinner_dropdown_item, filters)
         page.addView(select)
@@ -133,7 +133,7 @@ internal class CareHistory(private val a: MainActivity) {
                                 )
                                 .any { it.contains(query, ignoreCase = true) })
                 }
-            if (filtered.isEmpty()) list.addView(a.text("Записей не найдено", 15f, muted))
+            if (filtered.isEmpty()) list.addView(a.text(a.getString(R.string.ui_no_matching_entries_2), 15f, muted))
             var previous = ""
             filtered.take(shown).forEach { r ->
                 val whenText = date(r)
@@ -151,14 +151,14 @@ internal class CareHistory(private val a: MainActivity) {
                         a.store
                             .records()
                             .find { it.optString("id") == r.optString("id") }
-                            ?.let(a::detail) ?: a.toast("Запись удалена")
+                            ?.let(a::detail) ?: a.toast(a.getString(R.string.ui_entry_deleted))
                     }
                 )
                 relatedLab(list, r)
             }
             if (filtered.size > shown)
                 list.addView(
-                    a.button("Показать ещё (${filtered.size - shown})") {
+                    a.button(a.words("Показать ещё (${filtered.size - shown})", "Show more (${filtered.size - shown})")) {
                         shown += 40
                         render()
                     }
@@ -198,10 +198,10 @@ internal class CareHistory(private val a: MainActivity) {
             }
         render()
         AlertDialog.Builder(a)
-            .setTitle("История заботы")
+            .setTitle(a.getString(R.string.ui_care_history))
             .setView(ScrollView(a).apply { addView(page) })
-            .setPositiveButton("Заметка к визиту") { _, _ -> brief() }
-            .setNegativeButton("Закрыть", null)
+            .setPositiveButton(a.getString(R.string.ui_visit_brief)) { _, _ -> brief() }
+            .setNegativeButton(a.getString(R.string.ui_close), null)
             .show()
     }
 
@@ -210,7 +210,7 @@ internal class CareHistory(private val a: MainActivity) {
             text.replace(Regex("\\s+"), " ").trim().let {
                 if (it.length > limit) it.take(limit) + "…" else it
             }
-        val source = short(r.optString("source").ifBlank { "ручная запись" }, 65)
+        val source = short(r.optString("source").ifBlank { a.getString(R.string.ui_manual_entry_2) }, 65)
         val value =
             when (r.optString("kind")) {
                 "lab" ->
@@ -220,13 +220,13 @@ internal class CareHistory(private val a: MainActivity) {
                             r.optString("unit"),
                             r.optString("refText")
                                 .takeIf { it.isNotBlank() }
-                                ?.let { "референс: $it" } ?: "",
+                                ?.let { a.getString(R.string.ui_reference_range_1_s, it) } ?: "",
                         )
                         .filter { it.isNotBlank() }
                         .joinToString(" · ")
                 "sleep" ->
                     if (r.optDouble("value").isFinite())
-                        "Сон · " + Metric.SLEEP.readable(r.optDouble("value"))
+                        a.getString(R.string.ui_sleep_2) + Metric.SLEEP.readable(r.optDouble("value"))
                     else r.optString("title")
                 else ->
                     listOf(
@@ -246,8 +246,8 @@ internal class CareHistory(private val a: MainActivity) {
         return "• ${date(r)} · ${short(value, 170)} [$source]"
     }
 
-    fun brief(visit: JSONObject? = null, visibleOnly: Boolean = false) {
-        val records = a.store.records().filter { !visibleOnly || a.enabled(a.domain(it)) }
+    fun brief(visit: JSONObject? = null, visibleOnly: Boolean = false, attachment:NextStep.Brief? = null) {
+        val records = if (attachment!=null) emptyList() else a.store.records().filter { !visibleOnly || a.enabled(a.domain(it)) }
         val visitDate =
             visit?.let(VisitTime::day)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         fun recent(r: JSONObject): Boolean {
@@ -267,7 +267,7 @@ internal class CareHistory(private val a: MainActivity) {
                 .toList()
         val labs = picked(8) { it.optString("kind") == "lab" }
         val questions = picked(3, ::isQuestion)
-        val actions = picked(3) { CareLinks.waiting(it) }
+        val actions = if(attachment!=null) listOf(attachment.waiting) else picked(3) { CareLinks.waiting(it) }
         val observations =
             picked(3) {
                 it.optString("kind") in
@@ -285,27 +285,31 @@ internal class CareHistory(private val a: MainActivity) {
         val content =
             listOfNotNull(
                     visit?.let {
-                        "К визиту · ${it.optString("title").ifBlank { "Визит" }} · ${date(it)}"
+                        a.words("К визиту · ","Visit · ")+it.optString("title").ifBlank { a.words("Визит","Appointment") }+" · "+date(it)
                     },
-                    block("Мои вопросы", questions) ?: "Мои вопросы\n",
-                    block("В ожидании", actions),
-                    block("Результаты анализов", labs),
-                    block("По документам · сверить с оригиналами", notes),
-                    block("Мои наблюдения", observations),
-                    block("Данные устройств", devices),
-                    block("Мои записи после визитов", recaps),
-                    "Слова врача · только подтверждённая цитата\n",
+                    attachment?.let { a.words("Взять с собой · ","Bring · ")+it.source.getString("title") },
+                    if (attachment==null) block(a.getString(R.string.ui_my_questions), questions) ?: a.getString(R.string.ui_my_questions_n) else null,
+                    block(a.getString(R.string.ui_waiting), actions),
+                    if (attachment!=null) a.getString(R.string.ui_my_questions_n) else null,
+                    block(a.getString(R.string.ui_lab_results_2), labs),
+                    block(a.getString(R.string.ui_document_notes_check_the_originals), notes),
+                    block(a.getString(R.string.ui_my_observations), observations),
+                    block(a.getString(R.string.ui_device_data), devices),
+                    block(a.getString(R.string.ui_my_notes_after_visits), recaps),
+                    if (attachment==null) a.getString(R.string.ui_clinician_s_words_verified_quotes_only) else null,
                 )
                 .joinToString("\n\n")
         val form = a.column().apply { setPadding(a.dp(20), a.dp(8), a.dp(20), a.dp(16)) }
         form.addView(
             a.text(
-                "Можно убрать лишнее или добавить свои вопросы. Заметка останется на телефоне.",
+                a.getString(R.string.ui_remove_anything_you_do_not_need),
                 14f,
                 muted,
             )
         )
-        val edit = a.input(form, "Заметка к визиту", content, true)
+        if (attachment!=null)
+            form.addView(a.action(a.words("Открыть оригинал","Open original"),R.drawable.ic_paper) { a.labs.preview(attachment.source) })
+        val edit = a.input(form, a.getString(R.string.ui_visit_brief), content, true)
         val sources =
             (labs +
                     questions +
@@ -314,12 +318,12 @@ internal class CareHistory(private val a: MainActivity) {
                     devices +
                     recaps +
                     notes +
-                    listOfNotNull(visit))
+                    listOfNotNull(visit,attachment?.source))
                 .distinctBy { it.optString("id") }
         if (sources.isNotEmpty()) {
             val links = a.column().apply { visibility = android.view.View.GONE }
             form.addView(
-                a.button("Источники · ${sources.size}") {
+                a.button(a.getString(R.string.ui_sources_1_s, sources.size)) {
                     links.visibility =
                         if (links.visibility == android.view.View.VISIBLE) android.view.View.GONE
                         else android.view.View.VISIBLE
@@ -332,7 +336,7 @@ internal class CareHistory(private val a: MainActivity) {
                         a.store
                             .records()
                             .find { it.optString("id") == r.optString("id") }
-                            ?.let(a::detail) ?: a.toast("Запись удалена")
+                            ?.let(a::detail) ?: a.toast(a.getString(R.string.ui_entry_deleted))
                     }
                 )
                 relatedLab(links, r)
@@ -340,35 +344,39 @@ internal class CareHistory(private val a: MainActivity) {
         }
         val dialog =
             AlertDialog.Builder(a)
-                .setTitle("Заметка к визиту")
+                .setTitle(a.getString(R.string.ui_visit_brief))
                 .setView(ScrollView(a).apply { addView(form) })
-                .setNegativeButton("Отмена", null)
-                .setPositiveButton("Сохранить", null)
+                .setNegativeButton(a.getString(R.string.ui_cancel), null)
+                .setPositiveButton(a.getString(R.string.ui_save), null)
                 .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (edit.text.toString().isBlank()) {
-                    a.toast("Напишите заметку перед сохранением")
+                    a.toast(a.getString(R.string.ui_write_a_note_before_saving))
                     return@setOnClickListener
                 }
-                a.store.put(
-                    JSONObject()
+                if(attachment!=null && !a.nextSteps.valid(attachment)) {
+                    dialog.dismiss()
+                    a.staleStep()
+                    return@setOnClickListener
+                }
+                val brief = JSONObject()
                         .put("kind", "journal")
                         .put("careBrief", true)
                         .put("relatedIds", org.json.JSONArray(sources.map { it.getString("id") }))
-                        .put("title", "Заметка к визиту")
+                        .put("title", a.getString(R.string.ui_visit_brief))
                         .put("note", edit.text.toString())
-                        .put("source", "Отредактировано пользователем")
+                        .put("source", a.getString(R.string.ui_edited_by_me))
                         .put("userEdited", true)
                         .apply {
+                            attachment?.let { put("nextStepId",it.id) }
                             visit
                                 ?.optString("id")
                                 ?.takeIf { it.isNotBlank() }
                                 ?.let { put("visitId", it) }
                         }
-                )
-                a.refresh()
-                a.toast("Заметка сохранена")
+                a.saveProposal(brief,attachment)
+                a.toast(a.getString(R.string.ui_brief_saved))
                 dialog.dismiss()
             }
         }

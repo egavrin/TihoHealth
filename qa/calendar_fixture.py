@@ -14,6 +14,7 @@ SECOND = 'Demo clinic · Lake'
 def main():
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument('--serial', required=True)
+    args.add_argument('--lake', action='store_true', help='Move or cancel the second fictional visit')
     args.add_argument('action', choices=['create', 'move', 'tomorrow', 'cancel', 'add'])
     opt = args.parse_args()
     if not re.fullmatch(r'emulator-[0-9]+', opt.serial):
@@ -66,6 +67,8 @@ def main():
             assert len(ids) == 1
             if opt.action == 'cancel':
                 slots = ['--bind', 'eventStatus:i:2']
+            else:
+                slots += ['--bind', 'eventStatus:i:1']
             shell('content', 'update', '--uri', location+'/'+str(ids[0]), *slots)
         print(opt.action, title, 'event', query('events', where), start.isoformat())
 
@@ -77,7 +80,8 @@ def main():
     elif opt.action == 'add':
         event(SECOND, source, 1, 16)
     else:
-        event(FIRST, source, 3 if opt.action == 'move' else 1, 15)
+        event(SECOND if opt.lake else FIRST, source, 3 if opt.action == 'move' else 1,
+              16 if opt.lake else 15)
 
 
 if __name__ == '__main__':

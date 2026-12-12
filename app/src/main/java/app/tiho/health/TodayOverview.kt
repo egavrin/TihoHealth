@@ -161,13 +161,14 @@ internal class TodayOverview(private val a: MainActivity, private val records: L
             val lead = day.lead
             val waiting = day.waiting
             val empty = records.isEmpty()
-            val repeat =
-                if (lead == null && waiting.isEmpty())
-                    assistant.mealIdea(records)?.takeIf {
-                        it.food.optString("date") < day.today.toString()
-                    }
-                else null
+            val suggestion = nextSteps.forDay(day)
             when {
+                suggestion != null -> {
+                    nextSteps.render(parent,suggestion)
+                    if (lead!=null && lead!==day.past && (suggestion !is NextStep.Brief || lead.optString("id")!=suggestion.visit.optString("id"))) {
+                        parent.addView(action(recordedDate(lead)+" · "+lead.optString("title"),R.drawable.ic_calendar) { detail(lead) })
+                    }
+                }
                 lead?.optString("kind") == "task" -> {
                     val past = lead.optLong("remindAt") < System.currentTimeMillis()
                     parent.addView(eyebrow(if (past) a.getString(R.string.ui_overdue) else a.getString(R.string.ui_reminder)))
@@ -233,26 +234,6 @@ internal class TodayOverview(private val a: MainActivity, private val records: L
                         )
                     )
                     parent.addView(action(a.getString(R.string.ui_add_manually), R.drawable.ic_plus) { add() })
-                }
-                repeat != null -> {
-                    val meal = repeat.food
-                    parent.addView(eyebrow(a.getString(R.string.ui_food_from_memory)))
-                    parent.addView(heading(a.getString(R.string.ui_repeat_a_familiar_meal), 24f))
-                    parent.addView(text(repeat.why, 15f, Paper.muted))
-                    parent.addView(
-                        action(
-                            meal.optString("title") + " · " + recordedDate(meal),
-                            R.drawable.ic_diet,
-                        ) {
-                            detail(meal)
-                        }
-                    )
-                    parent.addView(
-                        action(a.getString(R.string.ui_stop_suggesting_meals), arrow = false) {
-                            priorities.setSuggestions(false)
-                            refresh()
-                        }
-                    )
                 }
                 waiting.isNotEmpty() -> {
                     parent.addView(heading(a.getString(R.string.ui_still_waiting_for_a_reply), 25f))
@@ -346,7 +327,11 @@ internal class TodayOverview(private val a: MainActivity, private val records: L
                     val whenLabel =
                         if (added == source || kind == "labSource") "$type · $source"
                         else a.getString(R.string.ui_1_s_2_s_changed_3, type,source,added)
-                    val closed = if (record.optString("state") == "done") a.getString(R.string.ui_done_3) else ""
+                    val closed = when {
+                        record.optBoolean("calendarMissing") -> " · "+statusText(record)
+                        record.optString("state")=="done" -> a.getString(R.string.ui_done_3)
+                        else -> ""
+                    }
                     return "$name\n$whenLabel$closed"
                 }
                 for ((record, items) in changes.entries.take(2)) {

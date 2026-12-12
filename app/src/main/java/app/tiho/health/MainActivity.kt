@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
     internal val inbox = DocumentInbox(this)
     internal val history = CareHistory(this)
     internal val links = CareLinks(this)
+    internal val nextSteps = NextSteps(this)
     internal val priorities by lazy { Focus(this) }
     internal val assistant = CompanionDesk(this)
     private val visitNote = VisitNote(this)
@@ -527,6 +528,7 @@ class MainActivity : ComponentActivity() {
 
     internal fun statusText(item: JSONObject): String =
         when {
+            item.optBoolean("calendarMissing") -> words("В календаре больше нет этого визита","No longer listed in the calendar")
             !item.has("state") -> ""
             item.optString("state") == "done" -> getString(R.string.ui_done)
             item.optString("kind") == "task" && item.has("remindAt") ->
@@ -816,8 +818,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    internal fun editor(kind: String, existing: JSONObject? = null) {
+    internal fun saveProposal(record:JSONObject,step:NextStep?) {
+        store.put(record)
+        if (step==null) { refresh(); return }
+        val id=record.getString("id")
+        val saved=record.optString("modifiedAt")
+        offerUndo(words("Сохранено","Saved")) {
+            val all=store.records()
+            val row=all.find { it.optString("id")==id }
+            if (row==null || row.optString("modifiedAt")!=saved || all.any { it.optString("sourceId")==id }) false
+            else { store.remove(id); true }
+        }
+    }
+
+    internal fun editor(kind: String, existing: JSONObject? = null, step:NextStep?=null) {
         val form = column().apply { setPadding(dp(20), dp(4), dp(20), dp(16)) }
+        if(step!=null) {
+            form.addView(text(if(step is NextStep.Lunch)
+                words("Сохранится план на выбранный день. Приём пищи не добавится.","This saves a plan for the chosen day. No food will be logged.")
+                else step.source.optString("originalText"),15f,Paper.muted))
+        }
         val defaults =
             mapOf(
                 "mood" to getString(R.string.ui_how_i_feel),
@@ -834,13 +854,13 @@ class MainActivity : ComponentActivity() {
             input(
                 form,
                 getString(R.string.ui_date_tap_to_select),
-                existing?.let(VisitTime::day) ?: LocalDate.now().toString(),
+                if(step is NextStep.FollowUp) "" else existing?.let(VisitTime::day) ?: LocalDate.now().toString(),
             )
         date.apply {
             isFocusable = false
             isClickable = true
             setOnClickListener {
-                val initial = LocalDate.parse(date.text.toString())
+                val initial = date.text.toString().takeIf { it.isNotBlank() }?.let(LocalDate::parse) ?: LocalDate.now()
                 DatePickerDialog(
                         this@MainActivity,
                         { _, year, month, day ->
@@ -853,6 +873,17 @@ class MainActivity : ComponentActivity() {
                     .show()
             }
         }
+        if (step is NextStep.FollowUp) {
+            form.addView(row().apply {
+                for (d in 0L..1L) {
+                    val name=if(d==0L) words("Сегодня","Today") else words("Завтра","Tomorrow")
+                    addView(button(name) { date.setText(LocalDate.now().plusDays(d).toString()) }, LinearLayout.LayoutParams(0,-2,1f))
+                }
+            })
+        }
+        var upcoming = existing?.optString("upcomingVisitId")?.takeIf { it.isNotBlank() }
+        val waiting = kind=="result" || (existing!=null && CareLinks.waiting(existing))
+        if(waiting) links.visitPicker(form,upcoming) { upcoming=it }
         val duration = if (kind == "sleep") SleepDuration(this, form, existing) else null
         val value =
             if (kind in listOf("steps", "activity", "mood", "energy", "stress"))
@@ -876,10 +907,11 @@ class MainActivity : ComponentActivity() {
             if (kind == "task")
                 existing?.let(VisitTime::instant)?.atZone(ZoneId.systemDefault())?.toLocalTime()
             else null
-        alertTime?.let { initial ->
+        if (alertTime!=null || step is NextStep.FollowUp) {
+            val initial=alertTime ?: LocalTime.of(9,0)
             val editTime =
                 action(
-                    getString(R.string.remind_around, initial.toString()),
+                    if (alertTime!=null) getString(R.string.remind_around, initial.toString()) else words("Выбрать время напоминания","Choose reminder time"),
                     R.drawable.ic_clock,
                 ) {}
             editTime.setOnClickListener {
@@ -902,13 +934,17 @@ class MainActivity : ComponentActivity() {
         val note = input(form, getString(R.string.ui_private_note), existing?.optString("note").orEmpty(), true)
         val dialog =
             AlertDialog.Builder(this)
-                .setTitle(kindLabel(kind))
+                .setTitle(if (step is NextStep.FollowUp) getString(R.string.ui_reminder) else kindLabel(kind))
                 .setView(ScrollView(this).apply { addView(form) })
                 .setNegativeButton(getString(R.string.ui_cancel), null)
                 .setPositiveButton(getString(R.string.ui_save), null)
                 .create()
         dialog.setOnShowListener {
             dialog.getButton(-1).setOnClickListener {
+                if(step is NextStep.FollowUp && date.text.isBlank()) {
+                    toast(words("Выберите дату напоминания","Choose a reminder date"))
+                    return@setOnClickListener
+                }
                 val valid =
                     runCatching {
                             LocalDate.parse(date.text.toString())
@@ -969,6 +1005,10 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                 }
+                if(step is NextStep.FollowUp && alertTime==null) {
+                    toast(words("Выберите время напоминания","Choose a reminder time"))
+                    return@setOnClickListener
+                }
                 alertTime?.let { time ->
                     val local = LocalDate.parse(date.text.toString()).atTime(time)
                     val offsets = ZoneId.systemDefault().rules.getValidOffsets(local)
@@ -991,10 +1031,18 @@ class MainActivity : ComponentActivity() {
                     r.put("state", existing?.optString("state", "planned") ?: "planned")
                 if (kind == "result")
                     r.put("state", existing?.optString("state", "waiting") ?: "waiting")
+                if(waiting) {
+                    if (upcoming==null) r.remove("upcomingVisitId") else r.put("upcomingVisitId",upcoming)
+                }
                 fun saveEntry() {
-                    store.put(r)
+                    if (step!=null && !nextSteps.valid(step)) {
+                        dialog.dismiss()
+                        staleStep()
+                        return
+                    }
+                    if (waiting && upcoming!=null) nextSteps.visitSelected()
+                    saveProposal(r,step)
                     dialog.dismiss()
-                    render()
                     if (
                         Reminders.supported(r) &&
                             Reminders.time(r)?.isAfter(Instant.now()) == true &&
@@ -1149,7 +1197,7 @@ class MainActivity : ComponentActivity() {
             )
             store
                 .records()
-                .filter { it.optString("visitId") == r.optString("id") }
+                .filter { it.optString("visitId") == r.optString("id") || it.optString("upcomingVisitId")==r.optString("id") }
                 .asReversed()
                 .take(4)
                 .forEach { related ->
@@ -1396,6 +1444,7 @@ class MainActivity : ComponentActivity() {
                 labs.show()
             }
         )
+        documents.addView(action(words("Жду результат","Track a pending result"),R.drawable.ic_plus) { editor("result") })
         if (context.waiting.isNotEmpty()) {
             rule(documents, 8, 7)
             documents.addView(eyebrow(getString(R.string.ui_waiting_no_deadline_2)))
@@ -1471,6 +1520,7 @@ class MainActivity : ComponentActivity() {
         data.addView(heading(words("Мои приоритеты", "My priorities"), 24f))
 
         priorities.settings(data) { render() }
+        data.addView(action(words("Подсказки на сегодня","Today suggestions"),R.drawable.ic_clock) { nextSteps.preferences() })
 
         rule(data)
         data.addView(heading(getString(R.string.ui_show_on_today), 23f))

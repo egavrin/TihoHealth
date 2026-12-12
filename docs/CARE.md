@@ -1,43 +1,30 @@
-# История заботы и заметка к визиту
+# Preparing for a visit
 
-## До и после встречи
+Use Care to plan a visit, track an expected result or find a past note. The next unfinished appointment appears first. Expand the list to see the others. A timed visit has an instant and displays in the current time zone. An all-day visit has only a date. [Calendar and Health Connect](SOURCES.md) explains importing and refresh.
 
-Откройте встречу из «Сегодня» или «Заботы». В заметке к визиту проверьте источники, отредактируйте вопросы и сохраните её, если нужно. При отмене копии в ленте нет.
+## From an expected result to tomorrow’s visit
 
-В «Забота → После визита» можно записать слова врача, продолжить запись или приложить фото инструкции. При уходе в фон микрофон останавливается. Сверьте расшифровку перед вставкой. «Расшифровать голос в OpenAI» передаёт аудио этой встречи целиком. Для облачного черновика из текста можно отдельно выбрать фото. Можно обойтись без обоих запросов.
+1. Choose **Track a pending result** in Care. Give it a recognizable name. Choose **Link to a visit** when a future visit exists. The list shows dates and times. Only you can decide which visit it belongs to. You can also change or remove the link later in the waiting item.
+2. Share the actual file to Tiho or attach it in the composer. Link that file to the named waiting item. If several are open, choose one. Linking is independent of accepting draft readings. Cancelling a review keeps the original and any links you already saved.
+3. The day before the selected visit, Today can suggest adding the original to a visit brief. Open the file, check **Why now**, or edit the preview. This preview uses just that visit, waiting item and original. Only Save adds a brief. Cancel writes nothing. Saving a brief leaves the item waiting.
+4. To decline, dismiss the suggestion, pause until tomorrow or change **Today suggestions** in Settings. A move, cancellation, missing link or revoked Calendar access stops the suggestion. Dismissal is remembered for the same action and evidence. The choice of visit enables this local suggestion unless you have explicitly disabled it.
 
-Поле «Чего ждёте» необязательно. Если оно пустое, останется только исходная запись. Заполненное поле создаёт связанное ожидание без срока и сигнала. Кнопка отмены убирает последнюю неизменённую пару вместе. Перед прикреплением нового документа выберите нужное ожидание. Само упоминание результата в диалоге его не закрывает.
+A waiting item has no deadline or alarm. Only a person marks it done. You can reopen it. A message saying a result arrived identifies no visit. Removing a document does not remove the waiting item. In a ZIP, `sourceId` identifies the original message, `resultIds` lists attached documents and `upcomingVisitId` points to the selected future appointment. A saved brief has a `visitId` and a separate list of `relatedIds`. Later source edits do not rewrite an approved brief.
 
-## Время встречи
+## Ordinary briefs and visit notes
 
-В «Заботе» первой показана ближайшая незавершённая встреча. «Собрать вопросы» готовит заметку. Нажатие на встречу открывает её детали. Следующие встречи раскрываются в порядке начала. У старых записей без часов и событий на весь день отображается только дата. Предстоящие визиты с известным временем стоят выше встречи без часов в тот же день.
+**Gather questions** prepares a broader local draft from recent questions, open items, readings and observations. Review the sources before saving. Remove irrelevant text and add your own questions. History can search or filter visits, results, original documents, notes and next steps. A missing measurement date stays unknown. An upload date is labelled separately. Existing briefs are excluded from new drafts.
 
-При добавлении время необязательно. Для встречи с часами Тихо по умолчанию просит Android напомнить за час. В форме можно выбрать 15 или 30 минут, час, два часа, сутки либо выключить уведомление. Для встречи без времени доступны напоминание около 09:00 в выбранный день и отключение. Если разрешение на уведомления не выдано, включите его в системных настройках приложения. Уведомление не содержит названия или заметки. Нажатие открывает саму встречу.
+**After a visit** accepts text, voice and a photo of instructions. Leaving the foreground stops the microphone. Review any transcript before inserting it. Transcribing sends the full selected clip to OpenAI. Drafting from text can include a separately chosen photo. Both are optional. Entering a waiting item saves it with a link to the source. Leaving it blank saves only the original. Undo removes the unchanged pair together.
 
-Время встречи с часами закреплено за определённым моментом и показывается в текущем часовом поясе телефона. В день перевода часов для повторяющегося местного времени можно выбрать смещение UTC. День без часов остаётся тем же при поездке. Изменение времени, завершение и удаление отменяют прежнее напоминание. После принудительной остановки заново откройте Тихо. Приложение восстановит будущие напоминания. Пропущенные и просроченные не выдаются задним числом.
+## Reminders
 
-Используются [обычные неточные будильники Android](https://developer.android.com/develop/background-work/services/alarms/schedule). Энергосбережение и настройки телефона могут задержать уведомление. Приложение не запрашивает специального доступа к точным будильникам. Для критичных событий предусмотрите отдельное напоминание.
+If you choose to receive reminder ideas, a recent direct message about booking a visit or a clinician requesting a test can offer a date and time picker. The source is visible. The message may be out of date. An explicit booking confirmation can retire the offer. Tiho never chooses a test or interprets a result. Only confirming a date and time creates a reminder. Suggestions run locally when relevant facts change or you return. They do not send notifications. You can hide them from 22:00 to 08:00.
 
-## Подготовка к визиту
+The manual visit editor offers reminders 15, 30, 60, 120 or 1,440 minutes before the appointment, or none. Without a time, you can choose around 09:00 on the selected day. Imported visits have a separate opt-in for new reminders. The notification omits the title and note. Tapping it opens the record.
 
-Раздел «История заботы» собирает локальные визиты, результаты анализов, оригиналы бланков, записи после визита, следующие шаги и связанные заметки. Список можно искать по тексту и фильтровать по виду записи. При длинной истории следующие записи открываются кнопкой «Показать ещё». Нажатие на запись открывает существующий экран подробностей, где доступны исходный бланк или связанный источник, если он сохранился.
+Tiho uses [inexact Android alarms](https://developer.android.com/develop/background-work/services/alarms/schedule). The system can delay them. Check notification permission and use an independent reminder for time-critical events. Editing, completing or deleting a visit cancels its previous alarm. Reopen Tiho after a force-stop to restore upcoming reminders. Missed alerts are not replayed.
 
-Дата анализа берётся из поля даты измерения. Если она неизвестна, история пишет «дата события не указана»; дата импорта не выдаётся за дату измерения. У записи после визита дата события тоже не предполагается. Удалённый источник не восстанавливается из сохранённой заметки.
+## Reproduce with fictional data
 
-«Заметка к визиту» собирает для проверки последние анализы, черновики вопросов, незавершённые шаги, личные наблюдения, данные Health Connect и сохранённые пользователем итоги визитов. Источник подписан у каждого пункта. Записи после визита помечены как слова, записанные пользователем, а не подтверждение врача. Для подтверждённых слов врача оставлено пустое место. Текст можно свободно исправить, включая удаление ненужных разделов; никаких обязательных галочек нет. Кнопки под текстом открывают связанные записи, а те — оригиналы, если доступны. При привязке к визиту заметка получает его идентификатор.
-
-Сохранение происходит только по явному нажатию «Сохранить» и при непустом тексте. Это отдельная запись дневника с признаком `careBrief=true`; прежние заметки к визитам, в том числе сохранённые до появления признака, видны в истории, но не попадают в новые заметки автоматически. Длинные фрагменты сокращены в предлагаемом тексте; полная запись открывается по кнопке источника. Сведения не отправляются через сеть и не интерпретируются как диагноз или назначение. При отсутствии записей раздел прямо показывает «Нет записей».
-
-Проверка для реализации: собрать `:app:compileDebugKotlin`, затем на синтетических данных открыть историю и заметку после импорта бланка, создания визита и вопроса. Проверить поиск, фильтр, отсутствие дат у недатированных анализов, переход к оригиналу, отмену без новой записи, сохранение и повторное открытие без самовключения старой заметки. Повторить на узком и широком экране Android 16/17.
-
-Нажмите «Источники» при подготовке заметки, чтобы сверить текст. Пустые разделы скрываются, места для вопросов и подтверждённых слов врача остаются. После сохранения «Исходные записи» ведут к сохранившимся записям, на основании которых подготовлена заметка. Их список хранится отдельно от редактируемого текста. Правка или удаление исходника не переписывает уже сохранённую заметку.
-
-
-## Получен документ по открытому делу
-
-Если уже ждёте результат, откройте само вложение в почте и выберите «Поделиться → Тихо». Под строками бланка появится кнопка «Связать с …». Если открыто несколько дел, выберите нужное. При групповом импорте кнопка относится только к указанному документу. Связь создаётся сразу и сохраняется независимо от подтверждения распознанных значений. Нажатие «Отмена» на экране проверки не удаляет оригинал или явно созданную связь.
-
-- Чтобы добавить документ позже, откройте дело и нажмите «Связать с документом». Это можно сделать и из карточки оригинала.
-- У задачи остаются и сообщение, с которого она началась, и приложенные впоследствии результаты. Каждая ссылка открывает конкретный оригинал. Связь можно убрать отдельно. Удаление документа оставляет задачу, её статус и исходное сообщение.
-- Только вы отмечаете задачу выполненной. Она остаётся без срока и без будильника. Обратное действие возвращает её в ожидание.
-- Связи хранятся на устройстве. В экспорте поле resultIds указывает на записи документов, sourceId сохраняет исходную запись. Обработка вложения не означает согласия на передачу истории или задачи в OpenAI.
+Use two appointments and two different documents. Compare ZIP exports before preview, after cancellation and after an edited save with [check_next_step.py](../qa/check_next_step.py). Verify that exactly the selected sources appear, one brief exists, the two appointments keep their times and the waiting item remains open. Repeat after a source change and permission loss. See the [current matrix](JOURNEYS.md).

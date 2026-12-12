@@ -13,6 +13,7 @@ internal enum class Priority(private val ru: String, val metric: Metric?) {
     ENERGY("Энергия", Metric.ENERGY),
     MOOD("Самочувствие", Metric.MOOD),
     FOOD("Питание", null),
+    LUNCH("Готовить обеды · идеи из моих блюд",null),
     CARE("Встречи и результаты", null);
 
     val label get() = localText(ru, when(this) {
@@ -22,6 +23,7 @@ internal enum class Priority(private val ru: String, val metric: Metric?) {
         ENERGY -> "Energy"
         MOOD -> "Well-being"
         FOOD -> "Food"
+        LUNCH -> "Plan lunches from my meals"
         CARE -> "Visits and results"
     })
 }
@@ -40,29 +42,32 @@ internal class Focus(private val a: MainActivity) {
     val scope
         get() = prefs.getBoolean("localRecords", true)
 
-    var paused = false
-        private set
+    val paused get()=prefs.getBoolean("mealPaused",false)
 
     fun pauseForNow() {
-        paused = true
+        prefs.edit { putBoolean("mealPaused",true) }
+    }
+
+    fun undoPause() {
+        prefs.edit { remove("mealPaused") }
     }
 
     fun setSuggestions(on: Boolean) {
-        paused = false
-        prefs.edit { putBoolean("suggestRepeat", on) }
+        prefs.edit { putBoolean("suggestRepeat", on); putBoolean("mealPaused",false) }
     }
 
     data class Repeat(val food: JSONObject, val why: String)
 
     fun repeatFrom(records: List<JSONObject>, memory: PersonalMemory): Repeat? {
-        if (!suggest || !scope || selected != Priority.FOOD || !a.enabled("food") || paused)
+        if (!suggest || !scope || selected !in setOf(Priority.FOOD,Priority.LUNCH) || !a.enabled("food") || paused)
             return null
         val meal =
             records
                 .asReversed()
                 .filter {
                     it.optString("kind") == "meal" &&
-                        it.optString("date") <= LocalDate.now().toString() &&
+                        it.optString("date") in LocalDate.now().minusDays(30).toString()..LocalDate.now().toString() &&
+                        it.optString("title").isNotBlank() &&
                         !MealNutrition.unreviewed(it)
                 }
                 .maxByOrNull { it.optString("date") } ?: return null
@@ -70,9 +75,9 @@ internal class Focus(private val a: MainActivity) {
             memory.localHints().lastOrNull {
                 val line = it.lowercase()
                 listOf("порци","готов","завтрак","prep","cook","portion","breakfast").any { it in line }
-            } ?: return null
+            } ?: if(selected==Priority.LUNCH) a.words("Блюдо уже есть в дневнике.","This meal is in your journal.") else return null
         if (
-            Regex("""(?iu)\b(?:не\b|никогда|хватит|перестал|больше не|отмен)""")
+            Regex("""(?iu)\b(?:не\b|никогда|хватит|перестал|больше не|отмен|never|no longer|not|don't|skip)""")
                 .containsMatchIn(hint)
         )
             return null
@@ -87,6 +92,7 @@ internal class Focus(private val a: MainActivity) {
                 selected.ordinal,
             ) { dialog, index ->
                 prefs.edit { putString("priority", Priority.entries[index].name) }
+                if (Priority.entries[index]==Priority.LUNCH) setSuggestions(true)
                 dialog.dismiss()
                 changed()
             }
@@ -122,10 +128,10 @@ internal class Focus(private val a: MainActivity) {
                     Paper.muted,
                 )
             )
-            toggle(a.getString(R.string.ui_suggest_familiar_meals), suggest) { setSuggestions(it) }
+            toggle(a.getString(R.string.ui_suggest_familiar_meals), suggest && !paused) { setSuggestions(it) }
             parent.addView(
                 text(
-                    a.getString(R.string.ui_use_saved_meals_and_cooking_preferences),
+                    words("Для цели об обедах или питании. Можно изменить цель в любой момент.","For lunch planning or a food priority. Change your goal at any time."),
                     14f,
                     Paper.muted,
                 )
@@ -143,7 +149,6 @@ internal class Focus(private val a: MainActivity) {
 internal class LocalReply(
     private val a: MainActivity,
     private val focus: Focus,
-    private val memory: PersonalMemory,
 ) {
     private val lines = mutableListOf<String>()
     val summary
@@ -292,7 +297,17 @@ internal class LocalReply(
                 )
                 return@with
             }
+            val step = nextSteps.forDay(d)
             when {
+                step != null -> {
+                    val intro=when(step) {
+                        is NextStep.Brief -> words("Можно подготовиться к завтрашнему визиту.","You could prepare for tomorrow’s visit.")
+                        is NextStep.Lunch -> words("Можно заранее решить, что взять на обед.","You could decide what to take for lunch.")
+                        is NextStep.FollowUp -> words("По этой записи пока нет связанного напоминания.","There’s no reminder linked to this note yet.")
+                    }
+                    answer.addView(replyLine(intro,18f))
+                    nextSteps.render(context,step)
+                }
                 lead != null &&
                     (goal == Priority.CARE ||
                         VisitTime.day(lead) <= d.today.plusDays(1).toString() ||
@@ -328,30 +343,7 @@ internal class LocalReply(
                     answer.addView(replyLine(a.getString(R.string.ui_your_priority_is_1_s, goal.label), 15f, Paper.muted))
                     showWeek(d, answer, context, false)
                 }
-                goal == Priority.FOOD -> {
-                    val idea = focus.repeatFrom(d.records, memory)
-                    if (idea != null) {
-                        val meal = idea.food
-                        answer.addView(
-                            replyLine(
-                                a.words("Можно повторить знакомое блюдо «${meal.optString("title")}», если оно всё ещё подходит.", "You could repeat “${meal.optString("title")}” if it still works for you."),
-                                18f,
-                            )
-                        )
-                        context.addView(eyebrow(a.getString(R.string.ui_from_memory)))
-                        context.addView(text(idea.why, 16f))
-                        context.addView(
-                            action(a.getString(R.string.ui_open_meal) + recordedDate(meal), R.drawable.ic_diet) {
-                                detail(meal)
-                            }
-                        )
-                        context.addView(
-                            action(a.getString(R.string.ui_my_plans_changed), arrow = false) {
-                                focus.pauseForNow()
-                                a.assistant.open()
-                            }
-                        )
-                    } else {
+                goal==Priority.FOOD || goal==Priority.LUNCH -> {
                         val copy =
                             when {
                                 !enabled("food") ->
@@ -375,7 +367,6 @@ internal class LocalReply(
                             )
                         if (enabled("food"))
                             context.addView(action(a.getString(R.string.ui_my_meals), R.drawable.ic_diet) { meals() })
-                    }
                 }
                 waiting != null -> {
                     answer.addView(

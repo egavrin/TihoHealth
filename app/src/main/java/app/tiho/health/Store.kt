@@ -350,7 +350,7 @@ class Store private constructor(val context: Context) {
         if (imported.isEmpty()) return 0
         imported.forEach { Reminders.cancel(context, it) }
         val ids = imported.map { it.optString("id") }.toSet()
-        data.put("records", JSONArray(records().filter { it.optString("id") !in ids }))
+        data.put("records", JSONArray(records().filter { it.optString("id") !in ids }.map { CareLinks.without(it,ids) }))
         save()
         return imported.size
     }

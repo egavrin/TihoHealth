@@ -636,7 +636,7 @@ class CompanionDesk(private val a: MainActivity) {
     private val focus
         get() = a.priorities
 
-    private val captureReview by lazy { CaptureReview(a, prefs, focus, memory) }
+    private val captureReview by lazy { CaptureReview(a, prefs, focus) }
     private val recorder
         get() = voice.recorder
 
@@ -783,6 +783,8 @@ class CompanionDesk(private val a: MainActivity) {
                 a.store.sendMessage(token, raw, file, doc?.getString("id"), categoryFor(raw))
             }
             val savedId = saved?.getString("id")
+            val pauseMealIdeas = request?.changedPlans == true && !focus.paused
+            if (pauseMealIdeas) focus.pauseForNow()
             if (saved != null) {
                 a.forgetReceipt()
                 val retryAudio = spoken && clip.renameTo(undoVoice)
@@ -793,6 +795,7 @@ class CompanionDesk(private val a: MainActivity) {
                     if (current == null || current.optBoolean("userEdited") ||
                         !a.store.undoCapture(listOf(current))) false
                     else {
+                        if (pauseMealIdeas) focus.undoPause()
                         if (answeringId == savedId) pendingAnswer?.cancel()
                         if (lastMessage == savedId) {
                             lastMessage = null
@@ -827,7 +830,6 @@ class CompanionDesk(private val a: MainActivity) {
             lastPlan = request
             reflecting = request?.talkOnly == true
             focusInput = false
-            if (request?.changedPlans == true) focus.pauseForNow()
             if (request != null && !request.replyOnly) {
                 if (savedId == null) state.draft(false,raw)
                 captureReview.begin(request,raw.takeIf { savedId != null }, savedId)
@@ -961,6 +963,14 @@ class CompanionDesk(private val a: MainActivity) {
                     left.addView(action(words("Прослушать","Play recording")+" · "+VoiceDraft.stamp(VoiceDraft.duration(original)), R.drawable.ic_play) { listen(original) })
                 }
                 left.addView(categoryButton(shown))
+                if (nextSteps.explainFirstFollowUp(shown)) {
+                    left.addView(action(words("Предлагать напоминания на «Сегодня»","Suggest reminders on Today"),R.drawable.ic_clock) {
+                        nextSteps.prefs.edit { putBoolean("followHints",true) }
+                        toast(words("На устройстве · время выбираете вы","On this device · you choose the time"))
+                        refresh()
+                        open()
+                    })
+                }
                 val id = shown.getString("id")
                 if (previous != null && !previous.replyOnly &&
                     store.records().none { it.optString("captureId") == "derived:$id" } && draftText().isBlank()) {
@@ -972,7 +982,7 @@ class CompanionDesk(private val a: MainActivity) {
             }
             val reply = shown?.optString("reply").orEmpty()
             if (local != null) {
-                val facts = LocalReply(a, focus, memory)
+                val facts = LocalReply(a, focus)
                 facts.write(local, left, side)
                 facts.followUp?.let { if (it.parent == null) side.addView(it) }
             } else if (reply.isNotEmpty() && transient == null) {
