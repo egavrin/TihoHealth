@@ -193,6 +193,45 @@ class Emulator:
             self.screenshot("language-" + suffix, origin)
         self.log("PASS translated provenance, unchanged user words, no second welcome")
 
+    def changed_plans(self):
+        self.tap("Today")
+        booking, test = "A reminder to book the visit?", "A reminder to follow up?"
+
+        def send(words):
+            self.tap("Ask or leave a note")
+            self.shell("input", "text", words.replace(" ", "%s"))
+            self.find(words)
+            self.tap("Send")
+            self.find("Saved on this device")
+            self.tap("Back")
+            self.tap("Today")
+
+        def no_hint(name):
+            self.screenshot(name, "Ask or leave a note")
+            raw = self.adb("exec-out", "uiautomator", "dump", "/dev/tty")
+            tree = ET.fromstring(raw.split(b"</hierarchy>")[0] + b"</hierarchy>")
+            labels = [node.get("text") for node in tree.iter("node") if node.get("package") == APP]
+            require("Today" in labels, "Expected Today")
+            require(booking not in labels and test not in labels, f"Stale hint in {name}")
+            self.log("PASS no obsolete booking or test suggestion in " + name)
+
+        self.find(booking)
+        send("I booked a hotel")
+        self.find(booking)
+        send("My doctor ordered a blood test")
+        self.find(test)
+        send("I no longer need to take the blood test")
+        self.find(booking)
+        send("I no longer plan to book a routine visit")
+        no_hint("changed-plan")
+        self.shell("am", "force-stop", APP)
+        self.launch()
+        no_hint("changed-plan-restarted")
+        self.tap("Timeline")
+        self.find("I no longer plan to book a routine visit")
+        self.find("I no longer need to take the blood test")
+        self.log("PASS independent changes of mind and original statements kept")
+
     def journey(self, extended):
         # Use physical densities so that 380dp and 800dp are repeatable across AVD profiles.
         size = self.shell("wm", "size")
@@ -252,6 +291,7 @@ class Emulator:
                 self.find("Bring the blue folder.", contains=True)
                 self.suggestion()
                 self.languages()
+                self.changed_plans()
         finally:
             self.shell("wm", "size", override.group(1) if override else "reset")
 

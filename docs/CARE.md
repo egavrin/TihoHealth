@@ -19,7 +19,7 @@ A waiting item has no deadline or alarm. Only a person marks it done. You can re
 
 ## Reminders
 
-If you choose to receive reminder ideas, a recent direct message about booking a visit or a clinician requesting a test can offer a date and time picker. The source is visible. The message may be out of date. An explicit booking confirmation can retire the offer. Tiho never chooses a test or interprets a result. Only confirming a date and time creates a reminder. Suggestions run locally when relevant facts change or you return. They do not send notifications. You can hide them from 22:00 to 08:00.
+If you choose to receive reminder ideas, a recent direct message about booking a visit or a clinician requesting a test can offer a date and time picker. The source is visible. The message may be out of date. A later confirmation or withdrawal can retire the offer. For example, “I no longer plan to book a routine visit” hides a booking suggestion and keeps the note. This local rule recognises a limited set of direct phrases in Russian and English. It never cancels an approved reminder. To change one, open it and edit or delete it. Tiho never chooses a test or interprets a result. Only confirming a date and time creates a reminder. Suggestions run locally when relevant facts change or you return. They do not send notifications. You can hide them from 22:00 to 08:00.
 
 The manual visit editor offers reminders 15, 30, 60, 120 or 1,440 minutes before the appointment, or none. Without a time, you can choose around 09:00 on the selected day. Imported visits have a separate opt-in for new reminders. The notification omits the title and note. Tapping it opens the record.
 
