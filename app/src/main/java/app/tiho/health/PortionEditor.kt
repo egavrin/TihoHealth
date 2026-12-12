@@ -20,9 +20,9 @@ internal class PortionEditor(
     private var percent = original?.percent ?: 100
     private val fields = linkedMapOf<Nutrient, EditText>()
     private val choices = linkedMapOf<Int, Button>()
-    private val teal = Color.rgb(28, 102, 88)
-    private val muted = Color.rgb(77, 99, 92)
-    private val surface = Color.rgb(235, 242, 232)
+    private val teal = Paper.pine
+    private val muted = Paper.muted
+    private val surface = Paper.faint
     private val box = a.column()
     private val summary = a.text("", 18f, teal, true)
     private val caption = a.text("", 12f, muted)
@@ -135,7 +135,7 @@ internal class PortionEditor(
                         if (amount == null && validate) {
                             edit.visibility = View.VISIBLE
                             val msg = "Проверьте поле «${n.title}». Например, 10 или 10–15"
-                            field.setTextColor(Color.rgb(156, 55, 34))
+                            field.setTextColor(Paper.error)
                             field.requestFocus()
                             throw IllegalArgumentException(msg)
                         }

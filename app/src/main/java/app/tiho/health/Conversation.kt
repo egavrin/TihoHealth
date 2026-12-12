@@ -1,6 +1,7 @@
 package app.tiho.health
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import java.io.File
 import org.json.JSONObject
 
@@ -44,6 +45,23 @@ internal class Conversation(private val a: MainActivity, private val prefs: Shar
             .remove(key(false, "sourceMessage"))
             .putString(key(false, "thread"), text)
             .apply()
+    }
+
+    /** Explicit local messages share the visible conversation, never the default upload scope. */
+    fun addLocalTurn(message: String, reply: String): Boolean {
+        if (!prefs.getBoolean("keepChats", true)) return false
+        val conversation =
+            listOf(read(false, "thread"), "Вы · $message", "Тихо · $reply")
+                .filter { it.isNotBlank() }
+                .joinToString("\n")
+                .takeLast(6000)
+        prefs.edit {
+            putString("chat.thread", conversation)
+            putBoolean("chat.withHistory", false)
+            remove("chat.sourceMessage")
+            remove("chat.answer")
+        }
+        return true
     }
 
     fun rememberTurn(
@@ -113,7 +131,17 @@ internal enum class LocalSkill(val label: String, val phrases: Set<String>) {
     ),
     LABS(
         "Мои анализы",
-        setOf("покажи анализы", "мои анализы", "покажи мои анализы", "открой анализы"),
+        setOf(
+            "покажи анализы",
+            "мои анализы",
+            "покажи мои анализы",
+            "открой анализы",
+            "покажи документы",
+            "мои документы",
+            "найди в документах",
+            "найди в анализах",
+            "открой документы",
+        ),
     ),
     VISIT(
         "Подготовиться к визиту",
@@ -152,6 +180,25 @@ internal enum class LocalSkill(val label: String, val phrases: Set<String>) {
             val clean =
                 text.trim().lowercase().trimEnd('.', '?', '!').replace(Regex("""\s+"""), " ")
             return entries.firstOrNull { clean in it.phrases }
+        }
+
+        private const val ARCHIVE = """в\s+(?:моих\s+)?(?:анализах|документах|бланках|pdf|пдф)"""
+        private val documentRequest =
+            Regex(
+                """(?iu)^(?:пожалуйста[,\s]+)?(?:найди|найти|поищи|покажи|поиск)\s+(?:$ARCHIVE(?:\s*[,.:—-]\s*|\s+)(.+)|(.+?)\s+$ARCHIVE)$"""
+            )
+
+        fun documentQuery(text: String): String? {
+            if (text.length > 400) return null
+            val match =
+                documentRequest.matchEntire(text.trim().trimEnd('.', '?', '!')) ?: return null
+            return match.groupValues
+                .drop(1)
+                .firstOrNull { it.isNotBlank() }
+                ?.trim()
+                ?.trim('«', '»', '"')
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
         }
 
         private val command =

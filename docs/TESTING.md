@@ -1,3 +1,11 @@
+# Test an installed Android app
+
+For the current build use [the local smoke command](../CONTRIBUTING.md#run-the-installed-app-check), [signed verification](VERIFICATION-0.10.md) and the [manual checklist](ANDROID17.md).
+
+## Emulator troubleshooting
+
+On one local API 37 setup a legacy command-line tool wrote an AVD target of `android-0`. Taking a screenshot or an Android task snapshot could restart the system server. Reproduce on an empty emulator first. Check the SDK image, command-line tools and AVD target. Generate a fresh API 37.0 profile with matching tools. Keep the previous data image intact. The corrected profile completed native captures, backgrounding and the installed-app check with an unchanged system server PID. An interrupted emulator run cannot establish a product result. See the [related emulator report](https://github.com/actions/runner-images/issues/14484).
+
 # Synthetic acceptance · 0.1.1 (archived)
 
 Use the v0.1.1 tag for the historical API 35 / API 30 procedure below.

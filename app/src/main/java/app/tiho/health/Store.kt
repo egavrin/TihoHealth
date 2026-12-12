@@ -106,7 +106,114 @@ class Store(val context: Context) {
         }
     }
 
-    private fun appendNew(entries: List<JSONObject>, link: (List<JSONObject>) -> Unit = {}) {
+    internal fun saveVisitSource(
+        token: String,
+        source: JSONObject,
+        waiting: String,
+    ): List<JSONObject> {
+        require(source.getString("kind") == "source" && token.isNotBlank())
+        val prior = records().filter { it.optString("captureId") == token }
+        if (prior.isNotEmpty()) return prior
+        val entries = mutableListOf(source)
+        if (waiting.isNotBlank())
+            entries.add(
+                JSONObject()
+                    .put("kind", "task")
+                    .put("title", waiting)
+                    .put("note", "")
+                    .put("state", "waiting")
+                    .put("source", "После визита · подтверждено")
+            )
+        return appendNew(entries) { fresh ->
+            fresh.forEach { it.put("captureId", token) }
+            if (fresh.size > 1) fresh.last().put("sourceId", fresh.first().getString("id"))
+        }
+    }
+
+    /**
+     * Construct all fields from the selected lines, never from a JSON response or document. A
+     * retried review token cannot insert another batch, even across process death.
+     */
+    internal fun saveCapture(
+        token: String,
+        notes: List<String>,
+        reminder: Pair<String, Instant>?,
+        audio: String? = null,
+    ): List<JSONObject> {
+        require(token.isNotBlank() && notes.size <= 12)
+        val prior = records().filter { it.optString("captureId") == token }
+        if (prior.isNotEmpty()) return prior
+        val entries =
+            notes
+                .map { line ->
+                    JSONObject()
+                        .put("kind", "journal")
+                        .put("title", line.take(55).ifBlank { "Голосовая заметка" })
+                        .put("note", line)
+                        .put("source", "Из диалога · проверено")
+                }
+                .toMutableList()
+        if (audio != null) entries.single().put("audio", audio)
+        if (reminder != null) {
+            val (title, at) = reminder
+            require(title.isNotBlank() && at.isAfter(Instant.now()))
+            entries.add(
+                JSONObject()
+                    .put("kind", "task")
+                    .put("title", title)
+                    .put("note", "")
+                    .put("state", "planned")
+                    .put("remindAt", at.toEpochMilli())
+                    .put("source", "Напоминание из диалога")
+            )
+        }
+        require(entries.isNotEmpty())
+        val fresh =
+            appendNew(entries) { created ->
+                created.forEach { it.put("captureId", token) }
+                if (reminder != null)
+                    created
+                        .last()
+                        .put(
+                            "date",
+                            reminder.second.atZone(ZoneId.systemDefault()).toLocalDate().toString(),
+                        )
+            }
+        try {
+            fresh.filter(Reminders::supported).forEach { Reminders.schedule(context, it) }
+        } catch (e: Exception) {
+            // An Android refusal must not leave a confirmed-looking reminder behind.
+            removeGroup(fresh.map { it.getString("id") }.toSet())
+            throw e
+        }
+        return fresh
+    }
+
+    internal fun undoCapture(batch: List<JSONObject>): Boolean {
+        val current = records().associateBy { it.getString("id") }
+        val ids = batch.map { it.getString("id") }.toSet()
+        if (
+            batch.isEmpty() ||
+                current.any { (id, r) ->
+                    id !in ids &&
+                        (r.optString("sourceId") in ids || CareLinks.ids(r).any { it in ids })
+                } ||
+                batch.any { item ->
+                    val r = current[item.getString("id")]
+                    !item.has("captureId") ||
+                        r == null ||
+                        r.optString("modifiedAt") != item.optString("modifiedAt")
+                }
+        )
+            return false
+        removeGroup(ids)
+        return true
+    }
+
+    private fun appendNew(
+        entries: List<JSONObject>,
+        link: (List<JSONObject>) -> Unit = {},
+    ): List<JSONObject> {
         val previous = data
         val now = Instant.now().toString()
         val today = LocalDate.now().toString()
@@ -125,6 +232,7 @@ class Store(val context: Context) {
             data = previous
             throw e
         }
+        return fresh
     }
 
     fun remove(id: String) = removeGroup(setOf(id))
@@ -157,7 +265,7 @@ class Store(val context: Context) {
             data = previous
             throw e
         }
-        removed.filter { it.optString("kind") == "visit" }.forEach { Reminders.cancel(context, it) }
+        removed.filter(Reminders::supported).forEach { Reminders.cancel(context, it) }
         purgeUnusedMedia()
     }
 
@@ -199,14 +307,21 @@ class Store(val context: Context) {
 object Reminders {
     const val OPEN_VISIT = "app.tiho.health.VISIT"
 
+    fun supported(r: JSONObject) =
+        r.optString("kind") == "visit" || (r.optString("kind") == "task" && r.has("remindAt"))
+
+    fun time(r: JSONObject): Instant? =
+        if (r.optString("kind") == "task" && r.has("remindAt")) {
+            if (r.optString("state") == "planned" && !r.optBoolean("reminderOff"))
+                Instant.ofEpochMilli(r.getLong("remindAt"))
+            else null
+        } else VisitTime.reminder(r)
+
     // Android removes scheduled alarms on force-stop. Re-arm future entries on a fresh launch.
     fun resume(c: Context, store: Store) {
         val now = Instant.now()
         for (r in store.records()) {
-            if (
-                r.optString("kind") == "visit" &&
-                    runCatching { VisitTime.reminder(r)?.isAfter(now) == true }.getOrDefault(false)
-            )
+            if (supported(r) && runCatching { time(r)?.isAfter(now) == true }.getOrDefault(false))
                 schedule(c, r)
         }
         if (c.getSharedPreferences("assistant", 0).getBoolean("daily", false))
@@ -226,9 +341,9 @@ object Reminders {
     }
 
     fun cancel(c: Context, r: JSONObject) {
-        if (r.optString("kind") != "visit") return
+        if (!supported(r)) return
         val alarm = c.getSystemService(AlarmManager::class.java)
-        alarm.cancel(pending(c, r, legacy = true))
+        if (r.optString("kind") == "visit") alarm.cancel(pending(c, r, legacy = true))
         alarm.cancel(pending(c, r))
         val notifications = c.getSystemService(NotificationManager::class.java)
         notifications.cancel(r.getString("id").hashCode())
@@ -236,9 +351,9 @@ object Reminders {
     }
 
     fun schedule(c: Context, r: JSONObject) {
-        if (r.optString("kind") != "visit") return
+        if (!supported(r)) return
         cancel(c, r)
-        val at = runCatching { VisitTime.reminder(r)?.toEpochMilli() }.getOrNull() ?: return
+        val at = runCatching { time(r)?.toEpochMilli() }.getOrNull() ?: return
         if (at > System.currentTimeMillis())
             (c.getSystemService(Context.ALARM_SERVICE) as AlarmManager).setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
@@ -270,8 +385,14 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val record =
             Store(c).records().find { it.optString("id") == i.getStringExtra("id") } ?: return
-        val time = runCatching { VisitTime.reminder(record) }.getOrNull() ?: return
-        if (time.isAfter(Instant.now()) || VisitTime.past(record, LocalDate.now())) return
+        val time = runCatching { Reminders.time(record) }.getOrNull() ?: return
+        if (time.isAfter(Instant.now())) return
+        val isTask = record.optString("kind") == "task"
+        if (
+            if (isTask) time.atZone(ZoneId.systemDefault()).toLocalDate() < LocalDate.now()
+            else VisitTime.past(record, LocalDate.now())
+        )
+            return
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(
@@ -297,7 +418,10 @@ class ReminderReceiver : BroadcastReceiver() {
                 NotificationCompat.Builder(c, "care")
                     .setSmallIcon(android.R.drawable.ic_popup_reminder)
                     .setContentTitle("Тихо · ваш план")
-                    .setContentText("У вас запланирована встреча. Откройте приложение.")
+                    .setContentText(
+                        if (isTask) "У вас есть напоминание. Откройте приложение."
+                        else "У вас запланирована встреча. Откройте приложение."
+                    )
                     .setContentIntent(open)
                     .setAutoCancel(true)
                     .build(),

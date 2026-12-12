@@ -1,7 +1,6 @@
 package app.tiho.health
 
 import android.app.AlertDialog
-import android.graphics.Color
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -10,9 +9,9 @@ import java.time.LocalDate
 
 /** Meals stay optional. Daily figures refer only to the entries the user has checked. */
 internal class MealDiary(private val a: MainActivity) {
-    private val teal = Color.rgb(28, 102, 88)
-    private val muted = Color.rgb(77, 99, 92)
-    private val pale = Color.rgb(235, 242, 232)
+    private val teal = Paper.pine
+    private val muted = Paper.muted
+    private val pale = Paper.faint
     private val today = LocalDate.now()
     private val all = a.store.records().asReversed().filter { it.optString("kind") == "meal" }
     private val byDay = all.groupBy { it.optString("date") }

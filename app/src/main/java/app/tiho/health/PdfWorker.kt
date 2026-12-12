@@ -40,11 +40,24 @@ class PdfWorker : Service() {
                                     reply.arg1 = pdf.pageCount
                                     if (target == null) {
                                         val text = ArrayList<String>()
-                                        for (i in 0 until minOf(8, pdf.pageCount)) pdf.openPage(i)
+                                        var partial = false
+                                        // The import reads the first window. Local search can
+                                        // request the next
+                                        // one. Each Binder message remains bounded, including for
+                                        // long PDFs.
+                                        val start = request.arg1
+                                        require(start in 0 until pdf.pageCount)
+                                        for (i in start until minOf(start + 8, pdf.pageCount)) pdf
+                                            .openPage(i)
                                             .use { p ->
                                                 val page = StringBuilder()
                                                 for (block in p.textContents) {
-                                                    if (page.length >= 10000) break
+                                                    if (page.length >= 10000) {
+                                                        partial = true
+                                                        break
+                                                    }
+                                                    if (block.text.length > 10000 - page.length)
+                                                        partial = true
                                                     page
                                                         .append(
                                                             block.text.take(10000 - page.length)
@@ -54,7 +67,10 @@ class PdfWorker : Service() {
                                                 text.add(page.toString())
                                             }
                                         reply.data =
-                                            Bundle().apply { putStringArrayList("pages", text) }
+                                            Bundle().apply {
+                                                putStringArrayList("pages", text)
+                                                putBoolean("partial", partial)
+                                            }
                                     } else
                                         pdf.openPage(request.arg1).use { p ->
                                             val scale = minOf(3f, 1600f / p.width, 2400f / p.height)
@@ -99,7 +115,7 @@ class PdfWorker : Service() {
             .binder
 }
 
-internal data class PdfInfo(val count: Int, val pages: List<String>)
+internal data class PdfInfo(val count: Int, val pages: List<String>, val partial: Boolean)
 
 internal object PdfFiles {
     suspend fun read(c: Context, file: File, index: Int = 0, output: File? = null): PdfInfo {
@@ -109,7 +125,11 @@ internal object PdfFiles {
                 Handler(Looper.getMainLooper()) { msg ->
                     if (msg.arg1 > 0)
                         result.complete(
-                            PdfInfo(msg.arg1, msg.data.getStringArrayList("pages").orEmpty())
+                            PdfInfo(
+                                msg.arg1,
+                                msg.data.getStringArrayList("pages").orEmpty(),
+                                msg.data.getBoolean("partial"),
+                            )
                         )
                     else
                         result.completeExceptionally(

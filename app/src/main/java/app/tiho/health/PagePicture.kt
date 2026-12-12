@@ -9,6 +9,7 @@ import android.widget.ImageView
 
 /** Fit the page initially. Tap or pinch to read small print without leaving the review. */
 internal class PagePicture(context: Context) : ImageView(context) {
+    var onPageSwipe: ((Int) -> Unit)? = null
     private var zoom = 1f
     private var xOffset = 0f
     private var yOffset = 0f
@@ -55,6 +56,24 @@ internal class PagePicture(context: Context) : ImageView(context) {
             object : GestureDetector.SimpleOnGestureListener() {
                 override fun onDown(e: MotionEvent) = true
 
+                override fun onFling(
+                    e1: MotionEvent?,
+                    e2: MotionEvent,
+                    velocityX: Float,
+                    velocityY: Float,
+                ): Boolean {
+                    val move = onPageSwipe ?: return false
+                    if (e1 == null || pinch.isInProgress || zoom != 1f) return false
+                    val dx = e2.x - e1.x
+                    if (
+                        kotlin.math.abs(dx) < 48 * resources.displayMetrics.density ||
+                            kotlin.math.abs(dx) < kotlin.math.abs(e2.y - e1.y) * 1.4f
+                    )
+                        return false
+                    move(if (dx < 0) 1 else -1)
+                    return true
+                }
+
                 override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                     tapX = e.x
                     tapY = e.y
@@ -97,6 +116,15 @@ internal class PagePicture(context: Context) : ImageView(context) {
         pinch.onTouchEvent(event)
         gestures.onTouchEvent(event)
         return true
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (oldw > 0 && oldh > 0) {
+            xOffset *= w.toFloat() / oldw
+            yOffset *= h.toFloat() / oldh
+            clamp()
+        }
     }
 
     override fun onDraw(canvas: Canvas) {

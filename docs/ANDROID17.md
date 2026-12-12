@@ -1,3 +1,19 @@
+# Android 16 and 17 verification · 0.10.0
+
+Use [the local installed-app check](../CONTRIBUTING.md#run-the-installed-app-check). Check the [recorded results and limits](VERIFICATION-0.10.md). Older sections below are historical regression cases. Use the tag in their heading for old control names.
+
+1. On a disposable installation of 0.9.0 create a future visit with an alarm, a source-linked waiting item and an accepted PDF. Add four sleep entries, a local memory hint and both audio and typed drafts. Export a ZIP. Upgrade in place to the signed new APK, with networking off. Check settings, attachments, date, alarm, memory, playback and typed words before editing anything. Export again.
+2. From each main screen open the mic and cancel. In Timeline leave a text draft, start voice from the bottom bar and cancel. Expect the filtered list, then the same draft. Start voice inside the editor and cancel. Expect the editor instead. Deny the microphone and keep the text path. Leave the foreground during a recording and verify the mic stops without upload.
+3. Add the fictional text «Гулял у реки. Обед пропустил. Пришёл бланк.» to the draft. Correct «реки» to «причала», deselect lunch, fold and unfold. Tap save twice quickly. Expect two notes once and no change to waiting items. Export, undo and export again. From the project root run the following against your four fictional exports.
+
+```sh
+python3 qa/check_journal.py old.zip upgraded.zip two-notes.zip undone.zip
+```
+
+4. Ask about a week with four recorded nights, then an empty one. Inspect dates, gaps, source corrections and hidden sections. Ask to talk without saving. Combine a question and a reminder. A missing time is a question, an exact future time is an actionable preview. Cancel and compare scheduled alarm IDs and times. Approve once, then undo.
+5. Use an isolated synthetic audio source only. Check no key, manual opt-in, rejected permission, unavailable network, explicit retry, cancellation and no automatic retry after a connection returns. For a consented test, verify automatic transcription only on a deliberate stop, then turn it off and remove the test key. Never commit a key, audio from a person, raw request or private export.
+6. Share original, duplicate, unreadable, scanned and multipage PDFs. Search a term on page eleven, open the match, resize, swipe and jump by number. Expect an honest partial-result notice. Recheck the photo, food, calendar and Health Connect workflows below as affected.
+
 # Android 16 and 17 verification · 0.9.0
 
 Upgrade from signed 0.8.0 with a text-only meal, a visit alarm, an attachment and a waiting task. Check IDs, dates, attachment digests and the alarm after installation. Offline, enter 180–220 kcal, 12.5 g protein, 0 g fat and no carbohydrate value. Correct a reversed range. Choose half, then repeat the meal. Expect 180–220 kcal, 12.5 g protein, 0 g fat and unknown carbohydrate in total. Move one entry to yesterday and confirm both days. Edit, clear and delete a repeated meal without modifying its original.

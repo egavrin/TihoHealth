@@ -22,7 +22,7 @@ internal enum class Metric(val key: String, val title: String, val unit: String)
     fun withUnit(value: Double) = "${display(value)} $unit"
 }
 
-internal data class Reading(val value: Double, val source: String)
+internal data class Reading(val value: Double, val source: String, val ids: List<String>)
 
 internal class Series(
     val metric: Metric,
@@ -44,17 +44,17 @@ internal class Series(
         if (current.isEmpty()) return "${metric.title} · нет данных"
         val comparison =
             when {
-                enough -> "раньше ${metric.withUnit(previousAverage())} за ${previous.size} дн."
+                enough -> "раньше ${metric.readable(previousAverage())} за ${previous.size} дн."
                 previous.isEmpty() -> "ранее нет данных"
                 else -> "мало данных для сравнения"
             }
-        return "${metric.title} · ${metric.withUnit(average())}\n${current.size} из $days дн. · $comparison"
+        return "${metric.title} · ${metric.readable(average())}\n${current.size} из $days дн. · $comparison"
     }
 
     fun caption() =
         when {
             current.isEmpty() -> "Нет отметок"
-            enough -> "Было ${metric.withUnit(previousAverage())} · ${previous.size}/$days дн."
+            enough -> "Было ${metric.readable(previousAverage())} · ${previous.size}/$days дн."
             else -> "Сравнения пока нет"
         }
 }
@@ -122,7 +122,7 @@ internal class DaySeries(
                     val value = picked.map { it.optDouble("value") }.average()
                     val names =
                         picked.map { it.optString("source").ifBlank { "Ручная запись" } }.distinct()
-                    Reading(value, names.joinToString(" / "))
+                    Reading(value, names.joinToString(" / "), picked.map { it.getString("id") })
                 }
             Series(metric, samples, days, today)
         }

@@ -2,7 +2,6 @@ package app.tiho.health
 
 import android.app.AlertDialog
 import android.content.SharedPreferences
-import android.graphics.Color
 import android.widget.*
 import java.time.LocalDate
 import org.json.JSONArray
@@ -23,6 +22,8 @@ internal class PersonalMemory(private val a: MainActivity, private val prefs: Sh
 
     val include
         get() = prefs.getBoolean("includeMemories", false) && count > 0
+
+    fun localHints() = lines()
 
     fun context() = lines().joinToString("\n") { "• $it" }
 
@@ -131,7 +132,7 @@ internal class PersonalMemory(private val a: MainActivity, private val prefs: Sh
                             isAllCaps = false
                             gravity =
                                 android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
-                            background = a.bg(Color.rgb(230, 239, 228), 14)
+                            background = a.bg(Paper.faint, 14)
                         }
                 )
             }

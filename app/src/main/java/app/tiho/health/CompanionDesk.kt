@@ -4,13 +4,15 @@ import android.Manifest
 import android.app.*
 import android.content.*
 import android.graphics.*
-import android.media.MediaRecorder
 import android.net.Uri
 import android.view.*
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.lifecycleScope
 import com.google.zxing.*
 import com.google.zxing.common.HybridBinarizer
 import java.io.File
@@ -53,21 +55,20 @@ class CompanionDesk(private val a: MainActivity) {
     private var memoryEnabled: Boolean
         get() = prefs.getBoolean("chat.withMemory", true)
         set(value) {
-            prefs.edit().putBoolean("chat.withMemory", value).apply()
+            prefs.edit { putBoolean("chat.withMemory", value) }
         }
 
-    private var recordingActions: LinearLayout? = null
-    private var normalActions: LinearLayout? = null
     private var activeMode = false
 
-    private fun showMemory() = memory.show { if (isOpen() && recorder == null) open(activeMode) }
+    private fun showMemory() =
+        memory.show { if (isOpen() && recorder == null) open(activeMode) else a.refresh() }
 
     private fun history() {
         chats.show(
             state.read(false, "thread"),
             { text ->
                 state.resume(text)
-                prefs.edit().putBoolean("chat.withHistory", true).apply()
+                prefs.edit { putBoolean("chat.withHistory", false) }
                 open(false)
             },
             {
@@ -79,6 +80,7 @@ class CompanionDesk(private val a: MainActivity) {
 
     private fun newChat(food: Boolean) {
         fun start() {
+            if (!food) temporaryTurn = null
             if (!food) chats.archive(state.read(false, "thread"))
             clearDraft(food)
             previousEnabled = true
@@ -104,7 +106,7 @@ class CompanionDesk(private val a: MainActivity) {
 
     private fun performSkill(skill: LocalSkill) {
         when (skill) {
-            LocalSkill.WEEK -> Insights.show(a, 7)
+            LocalSkill.WEEK -> Insights.show(a, 7, visibleOnly = true)
             LocalSkill.HISTORY -> a.history.show()
             LocalSkill.LABS -> a.labs.show()
             LocalSkill.VISIT -> a.history.brief(a.upcomingVisit())
@@ -226,19 +228,21 @@ class CompanionDesk(private val a: MainActivity) {
         parent.addView(summary)
     }
 
-    private fun handleRequest(food: Boolean, query: String, voice: Boolean = false) {
+    private fun handleRequest(food: Boolean, query: String) {
         if (!food) {
             val remember = LocalSkill.memoryText(query)
             if (remember != null) {
-                if (voice) {
-                    a.toast("Проверьте подсказку и нажмите «Запомнить»")
-                    return
-                }
                 if (memory.remember(remember)) {
                     state.draft(false, "")
                     open(false)
                     showMemory()
                 }
+                return
+            }
+            LocalSkill.documentQuery(query)?.let { request ->
+                state.draft(false, "")
+                compose?.setText("")
+                a.labs.show(query = request)
                 return
             }
             LocalSkill.match(query)?.let { skill ->
@@ -268,9 +272,7 @@ class CompanionDesk(private val a: MainActivity) {
     private val capture
         get() = File(a.cacheDir, "meal-camera/capture.jpg")
 
-    private var recorder: MediaRecorder? = null
-    private var active: AlertDialog? = null
-    private var recordButton: Button? = null
+    private var active: DialoguePage? = null
     private var compose: EditText? = null
     private val pick =
         a.registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -372,7 +374,7 @@ class CompanionDesk(private val a: MainActivity) {
     fun forgetPhoto(id: String) {
         if (prefs.getString("mealId", null) == id) {
             picture.delete()
-            prefs.edit().remove("mealId").remove("hash").apply()
+            prefs.edit { remove("mealId").remove("hash") }
             state.reset(true)
         }
     }
@@ -422,7 +424,8 @@ class CompanionDesk(private val a: MainActivity) {
     }
 
     fun erase() {
-        stopRecording()
+        voice.clear()
+        undoVoice.delete()
         picture.delete()
         state.audio(false).delete()
         state.audio(true).delete()
@@ -516,7 +519,7 @@ class CompanionDesk(private val a: MainActivity) {
                     return@runJob
                 }
                 fun linkCode() {
-                    prefs.edit().putString("hash", code).apply()
+                    prefs.edit { putString("hash", code) }
                     open(true)
                 }
                 if (
@@ -540,7 +543,7 @@ class CompanionDesk(private val a: MainActivity) {
                 } else linkCode()
                 return@runJob
             }
-            if (!prefs.getBoolean("pictureForCode", false)) prefs.edit().remove("hash").apply()
+            if (!prefs.getBoolean("pictureForCode", false)) prefs.edit { remove("hash") }
             // Taking a photo records the original immediately. Only a reviewed draft can annotate
             // it.
             val original =
@@ -570,7 +573,7 @@ class CompanionDesk(private val a: MainActivity) {
             }
             fun keepPhoto() {
                 picture.delete()
-                prefs.edit().remove("mealId").remove("hash").apply()
+                prefs.edit { remove("mealId").remove("hash") }
             }
             if (key == null) {
                 keepPhoto()
@@ -586,7 +589,7 @@ class CompanionDesk(private val a: MainActivity) {
                     .setOnCancelListener { keepPhoto() }
                     .setNeutralButton("Один раз") { _, _ -> analyze() }
                     .setPositiveButton("Всегда") { _, _ ->
-                        prefs.edit().putBoolean("fastFood", true).apply()
+                        prefs.edit { putBoolean("fastFood", true) }
                         analyze()
                     }
                     .show()
@@ -629,30 +632,153 @@ class CompanionDesk(private val a: MainActivity) {
         }
     }
 
-    fun shortcuts(parent: LinearLayout, food: Boolean) =
-        with(a) {
-            val line = row()
-            fun add(label: String, solid: Boolean, click: () -> Unit) {
-                line.addView(
-                    button(label, solid, click),
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(5) },
-                )
-            }
-            add("Диалог", true) { open(false) }
-            add("Голос", false) {
-                open(false)
-                record()
-            }
-            if (food)
-                add(if (prefs.getBoolean("fastFood", false)) "Фото · AI" else "Фото еды", false) {
-                    photo(false, false)
+    private val voice by lazy { VoiceDraft(a) }
+    private val focus
+        get() = a.priorities
+
+    private val captureReview by lazy { CaptureReview(a, prefs, focus, memory) }
+    private val recorder
+        get() = voice.recorder
+
+    private var notice: String? = null
+    private var refreshAfterStop = false
+    private var inCommit = false
+    private var focusInput = false
+    private val transcribedKey
+        get() = if (activeMode) "meal.transcribed" else "chat.transcribed"
+
+    private val skipKey
+        get() = "$transcribedKey.skip"
+
+    private fun resetTranscript(food: Boolean) {
+        val key = if (food) "meal.transcribed" else "chat.transcribed"
+        prefs.edit { remove(key).remove("$key.skip") }
+    }
+
+    private val undoVoice
+        get() = File(a.filesDir, "undo-chat.m4a")
+
+    internal fun mealIdea(records: List<JSONObject>) = focus.repeatFrom(records, memory)
+
+    internal fun discardUndoAudio() {
+        undoVoice.delete()
+    }
+
+    fun hasVoiceDraft() = state.audio(false).isFile
+
+    fun hasTextDraft() = state.read(false, "draft").isNotBlank()
+
+    private var transcription: Job? = null
+    private val autoTranscribe
+        get() = prefs.getBoolean("transcribeOnStop", false)
+
+    internal fun voiceSettings(parent: LinearLayout) {
+        parent.addView(
+            Switch(a).apply {
+                text = "Расшифровывать при остановке"
+                textSize = 16f
+                setTextColor(Paper.ink)
+                minHeight = a.dp(56)
+                switchPadding = a.dp(10)
+                isChecked = autoTranscribe
+                setOnCheckedChangeListener { _, on ->
+                    prefs.edit { putBoolean("transcribeOnStop", on) }
                 }
-            parent.addView(line.apply { setPadding(0, dp(4), 0, dp(12)) })
+            }
+        )
+        parent.addView(
+            a.text(
+                "В диалоге кнопка «Остановить» отправит новую запись в OpenAI за счёт вашего ключа. Только звук. При отмене и сворачивании запись не отправится.",
+                14f,
+                Paper.muted,
+            )
+        )
+    }
+
+    fun fastPhoto() = prefs.getBoolean("fastFood", false)
+
+    fun write() {
+        focusInput = true
+        open(false)
+    }
+
+    private var reflecting: Boolean
+        get() = prefs.getBoolean("chat.reflecting", false)
+        set(value) {
+            prefs.edit { putBoolean("chat.reflecting", value) }
         }
 
-    private var refreshAfterStop = false
+    fun nextVoice(talkOnly: Boolean = false) {
+        reflecting = talkOnly
+        if (!hasVoiceDraft()) state.draft(false, "")
+        startVoice()
+    }
+
+    private var resumeClip = false
+    private var temporaryTurn: Pair<String, String>? = null
+
+    private fun sayHere(value: String) {
+        val answer =
+            if ('?' in value)
+                "Без OpenAI я могу ответить по вашим записям о сне, неделе и ближайших делах. Иначе можем просто поговорить."
+            else "Только в беседе. В дневник ничего не добавлено."
+        temporaryTurn = if (state.addLocalTurn(value, answer)) null else value to answer
+        state.draft(false, "")
+        focusInput = false
+        open(false)
+        active?.window?.insetsController?.hide(WindowInsets.Type.ime())
+    }
+
+    fun startVoice() {
+        if (recorder != null) return
+        val fromDock = !isOpen()
+        resumeClip = hasVoiceDraft() && captureReview.active
+        open(false)
+        if (!audio.isFile) record(returnToPage = fromDock)
+    }
+
+    private fun page(): DialoguePage {
+        active
+            ?.takeIf { it.isShowing }
+            ?.let {
+                return it
+            }
+        lateinit var next: DialoguePage
+        next =
+            DialoguePage(a) {
+                if (active === next) {
+                    cancelTranscription()
+                    if (recorder != null) endRecording()
+                    if (!activeMode && captureReview.active && !hasVoiceDraft()) {
+                        val plan = captureReview.plan(state.read(false, "draft"))
+                        if (plan?.replyOnly == true) {
+                            captureReview.clear()
+                            reflecting = false
+                            state.draft(false, "")
+                        }
+                    }
+                    active = null
+                    temporaryTurn = null
+                    compose = null
+                    focusInput = false
+                    notice = null
+                    a.updateDock()
+                }
+            }
+        active = next
+        return next
+    }
+
+    fun refreshLocalAnswer() {
+        if (!isOpen() || activeMode || recorder != null || inCommit || !captureReview.active) return
+        if (captureReview.plan(state.read(false, "draft"))?.question != null) open(false)
+    }
 
     fun pauseRecording() {
+        if (transcription != null) {
+            cancelTranscription()
+            refreshAfterStop = true
+        }
         if (recorder == null) return
         endRecording()
         refreshAfterStop = true
@@ -664,109 +790,260 @@ class CompanionDesk(private val a: MainActivity) {
         if (isOpen()) open(activeMode)
     }
 
-    fun stopRecording() {
+    fun destroy() {
+        cancelTranscription()
+        if (recorder != null) endRecording()
+        active?.dismiss()
+        active = null
+        undoVoice.delete()
+    }
+
+    private fun stopRecording(transcribeNow: Boolean = false) {
         if (recorder == null) return
-        endRecording()
-        if (active?.isShowing == true && !a.isFinishing && !a.isChangingConfigurations)
+        val saved = endRecording()
+        if (!isOpen() || a.isFinishing || a.isChangingConfigurations) return
+        open(activeMode)
+        if (saved && transcribeNow && !activeMode && autoTranscribe)
+            transcribe(false, automatic = true)
+    }
+
+    private fun endRecording(keep: Boolean = true): Boolean {
+        if (recorder == null) return false
+        val saved = voice.stop(keep)
+        if (saved) {
+            val skipped =
+                when {
+                    voice.prefixPackets == 0 -> 0
+                    prefs.getBoolean(transcribedKey, false) -> voice.prefixPackets
+                    else -> prefs.getInt(skipKey, 0)
+                }
+            prefs.edit { putInt(skipKey, skipped).remove(transcribedKey) }
+            if (!activeMode) captureReview.clear()
+        }
+        a.updateDock()
+        return saved
+    }
+
+    private fun record(mode: VoiceDraft.Take = VoiceDraft.Take.NEW, returnToPage: Boolean = false) {
+        if (recorder != null) return
+        if (mode == VoiceDraft.Take.NEW && audio.exists()) {
             open(activeMode)
-    }
-
-    private fun endRecording(): Boolean {
-        val r = recorder ?: return false
-        recorder = null
-        val ok = runCatching { r.stop() }.isSuccess
-        r.release()
-        if (!ok || audio.length() < 128) {
-            audio.delete()
-            a.toast("Слишком короткая запись")
-            recordingActions?.visibility = View.GONE
-            normalActions?.visibility = View.VISIBLE
-            compose?.isEnabled = true
-            return false
-        }
-        return true
-    }
-
-    private fun record() {
-        if (recorder != null) {
-            stopRecording()
             return
         }
-        if (audio.exists()) {
-            AlertDialog.Builder(a)
-                .setTitle("Заменить голосовой черновик?")
-                .setNegativeButton("Отмена", null)
-                .setPositiveButton("Заменить") { _, _ ->
-                    audio.delete()
-                    record()
+        val window = active ?: return
+        val food = activeMode
+        a.askPermission(
+            Manifest.permission.RECORD_AUDIO,
+            denied = {
+                if (active === window && isOpen()) {
+                    notice =
+                        "Микрофон выключен. Можно написать текст или разрешить доступ в настройках Android."
+                    open(food)
                 }
-                .show()
-            return
-        }
-        a.askPermission(Manifest.permission.RECORD_AUDIO) {
-            if (active?.isShowing != true) return@askPermission
+            },
+        ) {
+            if (active !== window || !window.isShowing || activeMode != food) return@askPermission
             try {
-                recorder = MediaRecorder(a)
-                recorder!!.apply {
-                    setAudioSource(MediaRecorder.AudioSource.MIC)
-                    setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                    setAudioChannels(1)
-                    setAudioSamplingRate(48000)
-                    setAudioEncodingBitRate(96000)
-                    setOutputFile(audio.absolutePath)
-                    prepare()
-                    start()
+                // Appending to an unprocessed older clip would disclose audio outside this take.
+                val automatic =
+                    !food &&
+                        autoTranscribe &&
+                        (mode != VoiceDraft.Take.APPEND ||
+                            prefs.getBoolean(transcribedKey, false)) &&
+                        Vault(a).read() != null
+                voice.start(audio, mode) { stopRecording() }
+                window.recording(
+                    voice,
+                    when (mode) {
+                        VoiceDraft.Take.NEW -> "Идёт запись"
+                        VoiceDraft.Take.APPEND -> "Продолжение записи"
+                        VoiceDraft.Take.REPLACE -> "Новая запись"
+                    },
+                    { stopRecording(automatic) },
+                    onStopHint =
+                        when {
+                            !automatic -> "Только на телефоне"
+                            mode == VoiceDraft.Take.APPEND ->
+                                "При остановке в OpenAI уйдёт только продолжение"
+                            else -> "При остановке в OpenAI уйдёт только новая запись"
+                        },
+                ) {
+                    endRecording(false)
+                    // Cancel goes back to the surface that launched this take. Draft contents
+                    // don't identify that surface: a typed draft may predate a tap on the dock.
+                    if (returnToPage) window.dismiss() else open(food)
                 }
-                compose?.isEnabled = false
-                recordingActions?.visibility = View.VISIBLE
-                normalActions?.visibility = View.GONE
-                recordingActions?.post {
-                    recordingActions?.let {
-                        it.requestRectangleOnScreen(
-                            android.graphics.Rect(0, 0, it.width, it.height),
-                            true,
-                        )
-                    }
-                }
-            } catch (_: Exception) {
-                recorder?.release()
-                recorder = null
-                audio.delete()
-                a.toast("Запись недоступна")
+            } catch (e: Exception) {
+                if (recorder != null) endRecording(false)
+                notice =
+                    if (e is IllegalArgumentException && e.message?.startsWith("Сначала") == true)
+                        e.message
+                    else "Не удалось включить микрофон. Можно написать текст."
+                open(food)
             }
         }
     }
 
-    private fun transcribe(food: Boolean, answer: Boolean = false) {
+    private fun cancelTranscription() {
+        if (transcription == null) return
+        transcription?.cancel()
+        transcription = null
+        notice = "Расшифровка остановлена. Запись у вас, повторной отправки не будет."
+    }
+
+    private fun transcribe(food: Boolean, automatic: Boolean = false) {
+        val owner = active ?: return
         val clip = state.audio(food)
         val draft = state.read(food, "draft")
-        a.withKey { key ->
-            a.runJob("Распознаём голос…", cancellable = true) {
-                val words = withContext(Dispatchers.IO) { Cloud.transcribe(key, clip) }
-                val next = (draft + "\n" + words).trim()
-                state.draft(food, next)
-                clip.delete()
-                open(food)
-                if (
-                    answer &&
-                        draft.isBlank() &&
-                        a.lifecycle.currentState.isAtLeast(
-                            androidx.lifecycle.Lifecycle.State.STARTED
-                        )
+        if (!clip.isFile || prefs.getBoolean(transcribedKey, false) || transcription != null) return
+        val skipped = prefs.getInt(skipKey, 0)
+        val identity = clip.lastModified() to clip.length()
+        fun original() =
+            active === owner &&
+                owner.isShowing &&
+                activeMode == food &&
+                !a.isDestroyed &&
+                identity == (clip.lastModified() to clip.length()) &&
+                state.read(food, "draft") == draft
+        fun start(key: String) {
+            if (!original() || transcription != null) return
+            val stage = a.column()
+            stage.addView(a.eyebrow("Голосовой черновик"))
+            stage.addView(
+                a.heading("Распознаём голос…", 25f).apply {
+                    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                }
+            )
+            stage.addView(
+                a.text(
+                    if (skipped > 0) "OpenAI · только продолжение" else "OpenAI · только аудио",
+                    16f,
+                    Paper.muted,
                 )
-                    handleRequest(food, words, true)
-                else if (answer && draft.isNotBlank())
-                    a.toast("Голос добавлен к черновику. Проверьте перед отправкой.")
+            )
+            stage.addView(
+                a.button("Прервать расшифровку") {
+                    cancelTranscription()
+                    if (original()) open(food)
+                }
+            )
+            owner.window?.insetsController?.hide(WindowInsets.Type.ime())
+            owner.display(if (food) "Моя еда" else "Диалог", stage)
+            transcription =
+                a.lifecycleScope.launch {
+                    try {
+                        val words =
+                            withContext(Dispatchers.IO) { voice.transcribe(key, clip, skipped) }
+                        if (!original()) return@launch
+                        if (words.isBlank()) {
+                            notice =
+                                "Речь не удалось разобрать. Можно продолжить запись или написать текст."
+                            return@launch
+                        }
+                        val next = (draft + "\n" + words).trim()
+                        state.draft(food, next)
+                        prefs.edit { putBoolean(transcribedKey, true).remove(skipKey) }
+                        if (!food) captureReview.clear()
+                        val proposal =
+                            if (!food && automatic && draft.isBlank() && !reflecting)
+                                LocalIntake.read(next)
+                            else null
+                        if (proposal != null && !proposal.changedPlans && !proposal.talkOnly) {
+                            // Review only. The transcript cannot send context, store memories or
+                            // create an alarm.
+                            captureReview.begin(proposal)
+                        } else notice = "Проверьте текст. Запись осталась на телефоне."
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (!original()) return@launch
+                        val reason =
+                            when (e) {
+                                is ApiFailure -> e.message
+                                is java.net.SocketTimeoutException -> "Ответ не пришёл вовремя."
+                                is java.io.IOException -> "Нет связи с OpenAI."
+                                else -> "Не удалось распознать речь."
+                            }
+                        notice = "$reason Запись сохранена. Повторить можно вручную."
+                    } finally {
+                        if (transcription === coroutineContext[Job]) {
+                            transcription = null
+                            if (
+                                active === owner &&
+                                    owner.isShowing &&
+                                    !a.isDestroyed &&
+                                    activeMode == food
+                            )
+                                open(food)
+                        }
+                    }
+                }
+        }
+        if (automatic) Vault(a).read()?.let(::start) else a.withKey(::start)
+    }
+
+    private fun approveCapture(
+        token: String,
+        notes: List<String>,
+        request: Pair<String, java.time.Instant>?,
+        keepAudio: Boolean = false,
+    ) {
+        if (inCommit || activeMode || !isOpen()) return
+        inCommit = true
+        val draft = state.read(false, "draft")
+        val hadAudio = audio.exists()
+        val transcribed = prefs.getBoolean(transcribedKey, false)
+        val skipped = prefs.getInt(skipKey, 0)
+        try {
+            val file = if (keepAudio && hadAudio) persist(audio, "m4a") else null
+            val rows = a.store.saveCapture(token, notes, request, file)
+            a.forgetReceipt()
+            val savedVoice = hadAudio && audio.renameTo(undoVoice)
+            // The text-only choice must not strand the original sound as a new draft.
+            if (hadAudio && !savedVoice) audio.delete()
+            if (!savedVoice) undoVoice.delete()
+            state.draft(false, "")
+            reflecting = false
+            resetTranscript(false)
+            captureReview.clear()
+            active?.dismiss()
+            val amount = rows.size
+            a.offerUndo(
+                if (request != null && amount == 1) "Напоминание создано"
+                else "В дневнике · $amount " + countWord(amount, "запись", "записи", "записей"),
+                discard = { undoVoice.delete() },
+            ) {
+                if (a.store.undoCapture(rows)) {
+                    if (!hasVoiceDraft() && !hasTextDraft()) {
+                        state.draft(false, draft)
+                        if (savedVoice && undoVoice.renameTo(state.audio(false)))
+                            prefs
+                                .edit()
+                                .putBoolean("chat.transcribed", transcribed)
+                                .putInt("chat.transcribed.skip", skipped)
+                                .apply()
+                    }
+                    true
+                } else false
             }
+        } catch (_: Exception) {
+            a.store.purgeUnusedMedia()
+            a.toast("Не удалось сохранить. Проверьте время и попробуйте ещё раз.")
+        } finally {
+            inCommit = false
         }
     }
 
     private fun clearDraft(food: Boolean) {
+        if (!food) {
+            captureReview.clear()
+            reflecting = false
+        }
+        resetTranscript(food)
         state.draft(food, "")
         state.reset(food)
         if (food) {
-            prefs.edit().remove("mealId").remove("hash").apply()
+            prefs.edit { remove("mealId").remove("hash") }
             picture.delete()
         }
         state.audio(food).delete()
@@ -778,9 +1055,13 @@ class CompanionDesk(private val a: MainActivity) {
             a.toast("Добавьте текст, фото или голос")
             return
         }
+        if (!food) {
+            approveCapture(UUID.randomUUID().toString(), listOf(note), null, true)
+            return
+        }
         val item =
             JSONObject()
-                .put("kind", if (food) "meal" else "journal")
+                .put("kind", "meal")
                 .put(
                     "title",
                     note.lineSequence().first().take(55).ifBlank {
@@ -843,7 +1124,7 @@ class CompanionDesk(private val a: MainActivity) {
             }
 
     private fun shortcutsRow(parent: LinearLayout, vararg buttons: Pair<String, () -> Unit>) {
-        val line = a.row()
+        val line = ButtonLine(a)
         buttons.forEach { (label, click) ->
             line.addView(link(label, click), LinearLayout.LayoutParams(0, -2, 1f))
         }
@@ -857,31 +1138,187 @@ class CompanionDesk(private val a: MainActivity) {
         left: () -> Unit,
         right: () -> Unit,
     ) {
-        val line = a.row()
+        val line = ButtonLine(a)
         for ((label, action) in listOf(l to left, r to right)) {
             line.addView(
                 a.button(label) {
                     if (recorder == null) action() else a.toast("Сначала остановите запись")
                 },
-                LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = a.dp(4) },
+                LinearLayout.LayoutParams(0, -2, 1f),
             )
         }
         parent.addView(line)
     }
 
-    fun open(food: Boolean = false) {
-        if (recorder != null) return
-        active?.dismiss()
+    private fun audioPreview() =
+        with(a) {
+            val clip = audio
+            val duration = VoiceDraft.stamp(VoiceDraft.duration(clip))
+            action("Прослушать · $duration", R.drawable.ic_play, false) { listen(clip) }
+                .apply {
+                    textSize = 18f
+                    setTextColor(Paper.pine)
+                }
+        }
+
+    private fun audioTools(c: LinearLayout, food: Boolean) =
+        with(a) {
+            c.addView(eyebrow("Голосовой черновик"))
+            c.addView(audioPreview())
+            val controls = column()
+            fun regular() {
+                controls.removeAllViews()
+                val done = prefs.getBoolean(transcribedKey, false)
+                if (!done) {
+                    val resumed = prefs.getInt(skipKey, 0) > 0
+                    controls.addView(
+                        button(
+                            if (resumed) "Расшифровать продолжение" else "Расшифровать в OpenAI",
+                            true,
+                        ) {
+                            transcribe(food)
+                        }
+                    )
+                    controls.addView(
+                        text(
+                            if (resumed)
+                                "Только продолжение уйдёт в OpenAI. Добавим его после вашего текста."
+                            else "Отправится только аудио. Текст можно будет исправить.",
+                            14f,
+                            Paper.muted,
+                        )
+                    )
+                }
+                fun confirm(replace: Boolean) {
+                    controls.removeAllViews()
+                    controls.addView(
+                        text(
+                            if (replace)
+                                "Заменить этот звук новой записью? При отмене останется текущая."
+                            else "Убрать аудио из черновика? Текст останется.",
+                            16f,
+                        )
+                    )
+                    pair(
+                        controls,
+                        if (replace) "Записать заново" else "Убрать звук",
+                        "Отмена",
+                        {
+                            if (replace) {
+                                regular()
+                                record(VoiceDraft.Take.REPLACE)
+                            } else {
+                                audio.delete()
+                                resetTranscript(food)
+                                open(food)
+                            }
+                        },
+                        ::regular,
+                    )
+                }
+                pair(
+                    controls,
+                    "Продолжить",
+                    "Новая запись",
+                    { record(VoiceDraft.Take.APPEND) },
+                    { confirm(true) },
+                )
+                shortcutsRow(controls, "Убрать аудио" to { confirm(false) })
+            }
+            regular()
+            c.addView(controls)
+        }
+
+    private fun showLocal(raw: String, plan: LocalIntake, sent: Boolean) {
+        val dialog = page()
+        notice?.let {
+            a.toast(it)
+            notice = null
+        }
+        compose = null
+        var footer: View? = null
+        val clip =
+            if (!audio.isFile) null
+            else if (resumeClip) a.column().apply { audioTools(this, false) } else audioPreview()
+        resumeClip = false
+        val view =
+            captureReview.content(
+                raw,
+                plan,
+                clip,
+                edit = {
+                    captureReview.clear()
+                    write()
+                },
+                close = { dialog.dismiss() },
+                another = { talkOnly ->
+                    reflecting = talkOnly
+                    captureReview.clear()
+                    state.draft(false, "")
+                    write()
+                },
+                refresh = { open(false) },
+                remember = ::showMemory,
+                bottom = { footer = it },
+                answered = { answer ->
+                    if (sent) {
+                        temporaryTurn =
+                            if (!plan.omitFromHistory && state.addLocalTurn(raw, answer)) null
+                            else raw to answer
+                    }
+                },
+                commit = { id, items, request -> approveCapture(id, items, request) },
+            )
+        dialog.display("Диалог", view, ::skills, footer)
+        dialog.window?.insetsController?.hide(WindowInsets.Type.ime())
+    }
+
+    fun open(food: Boolean = false, sent: Boolean = false) {
+        if (recorder != null || a.isFinishing || a.isDestroyed) return
         activeMode = food
-        prefs.edit().putBoolean("food", food).apply()
-        val c = area()
+        prefs.edit { putBoolean("food", food) }
+        val rawDraft = state.read(food, "draft")
+        if (!food && captureReview.active) {
+            val plan = captureReview.plan(rawDraft)
+            if (plan != null) {
+                focusInput = false
+                showLocal(rawDraft, plan, sent)
+                return
+            }
+            captureReview.clear()
+        }
+        val c = a.column()
+        val side = a.column()
+        val withAudio = audio.exists()
+        notice?.let {
+            c.addView(
+                a.text(it, 15f, Paper.pine).apply {
+                    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                }
+            )
+            notice = null
+        }
+        if (!food && reflecting) {
+            c.addView(a.eyebrow("Без записей и задач"))
+            c.addView(
+                a.action("К обычному диалогу", R.drawable.ic_return) {
+                    reflecting = false
+                    write()
+                }
+            )
+        }
+        if (withAudio) audioTools(c, food)
         val thread = state.read(food, "thread")
-        val raw = state.read(food, "answer")
+        val local = if (food) null else temporaryTurn
+        val raw = if (local == null) state.read(food, "answer") else ""
         val parsed =
             raw.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
         val reply = parsed?.optString("answer").orEmpty()
-        val latest = thread.substringAfterLast("Вы · ", "").substringBefore("\nТихо · ").trim()
-        if (!food && thread.substringBeforeLast("\nВы · ", "").isNotBlank()) {
+        val latest =
+            local?.first
+                ?: thread.substringAfterLast("Вы · ", "").substringBefore("\nТихо · ").trim()
+
+        if (!food && thread.contains("\nВы · ")) {
             c.addView(
                 link("Ранее в этой беседе  ›") {
                     val transcript = a.text("", 16f).apply { setTextIsSelectable(true) }
@@ -899,12 +1336,13 @@ class CompanionDesk(private val a: MainActivity) {
             )
         }
         if (!food && latest.isNotBlank()) {
-            val last = a.text(latest.take(450), 14f, Color.rgb(45, 93, 80))
-            last.background = a.bg(Color.rgb(231, 239, 231), 16)
+            val last = a.text(latest.take(450), 14f, Paper.pine)
+            last.background = a.bg(Paper.faint, 16)
             last.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8))
             c.addView(last)
         }
-        val response = reply.ifBlank { thread.substringAfterLast("\nТихо · ", "").take(650) }
+        val response =
+            local?.second ?: reply.ifBlank { thread.substringAfterLast("\nТихо · ", "").take(650) }
         if (response.isNotBlank()) {
             val bubble =
                 a.text("", 16f).apply {
@@ -948,7 +1386,7 @@ class CompanionDesk(private val a: MainActivity) {
                 c.addView(
                     a.button("Убрать фото") {
                         picture.delete()
-                        prefs.edit().remove("mealId").apply()
+                        prefs.edit { remove("mealId") }
                         state.reset(true)
                         open(true)
                     }
@@ -963,168 +1401,221 @@ class CompanionDesk(private val a: MainActivity) {
                 )
                 c.addView(
                     a.button("Новый код привязан · отвязать") {
-                        prefs.edit().remove("hash").apply()
+                        prefs.edit { remove("hash") }
                         open(true)
                     }
                 )
             }
         }
+        if (withAudio)
+            c.addView(
+                a.heading(
+                    if (prefs.getBoolean(transcribedKey, false)) "Проверить текст"
+                    else "Добавить текст",
+                    21f,
+                )
+            )
+        else if (!food && thread.isBlank() && rawDraft.isBlank())
+            c.addView(a.heading("Что у вас на уме?", 26f))
         val box =
             EditText(a).apply {
                 hint =
                     when {
                         food -> "Что на тарелке? Уточните порцию"
-                        thread.isBlank() -> "Спросите или расскажите о дне"
+                        thread.isBlank() -> "Напишите или задайте вопрос"
                         else -> "Продолжите разговор"
                     }
-                contentDescription = hint
-                setText(state.read(food, "draft"))
-                setTextColor(Color.rgb(30, 58, 54))
-                setHintTextColor(Color.rgb(86, 111, 101))
-                textSize = 17f
-                background = a.bg(Color.rgb(246, 247, 241), 18)
-                minLines = 2
-                maxLines = 6
+                setText(rawDraft)
+                setTextColor(Paper.ink)
+                setHintTextColor(Paper.muted)
+                textSize = 18f
+                background = a.bg(Paper.sand, 17)
                 gravity = Gravity.START or Gravity.TOP
-                setPadding(a.dp(14), a.dp(12), a.dp(14), a.dp(12))
+                setPadding(a.dp(15), a.dp(14), a.dp(15), a.dp(14))
                 inputType =
                     android.text.InputType.TYPE_CLASS_TEXT or
-                        android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                        android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                        android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                minLines = if (withAudio) 2 else 3
+                maxLines = 6
                 setSelection(text.length)
             }
         compose = box
         c.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = a.dp(8) })
-        val actions = a.column()
-        normalActions = actions
-        val recording = a.column().apply { visibility = View.GONE }
-        recordingActions = recording
-        c.addView(recording)
-        c.addView(actions)
-        if (!food || !picture.exists()) writeContext(actions, food)
-        val contextHint =
-            a.text("", 13f, Color.rgb(79, 100, 92)).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        val contextHint = a.text("", 14f, Paper.muted).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        val extra = a.column()
+        val localSave =
+            if (food) "Сохранить блюдо без AI"
+            else if (withAudio) "Сохранить с аудио" else "В дневник"
+        fun plan(value: String) =
+            when {
+                food -> null
+                reflecting -> LocalIntake.read(value, reflecting = true)
+                LocalSkill.memoryText(value) != null || LocalSkill.documentQuery(value) != null ->
+                    null
+                else -> LocalIntake.read(value)
+            }
+        fun ask() {
+            val draft = box.text.toString().trim()
+            if (draft.isEmpty() && !(food && picture.exists())) {
+                a.toast("Сначала напишите сообщение")
+            } else if (food && picture.exists()) confirm(true) else handleRequest(food, draft)
+        }
+        fun analyze(request: LocalIntake) {
+            if (request.changedPlans) focus.pauseForNow()
+            temporaryTurn = null
+            captureReview.begin(request)
+            open(false, sent = true)
+        }
+        fun plain(value: String) =
+            !food &&
+                value.isNotBlank() &&
+                LocalSkill.match(value) == null &&
+                LocalSkill.documentQuery(value) == null &&
+                LocalSkill.memoryText(value) == null
+        var offered: Pair<String, java.time.Instant>? = null
+        val messageToken = UUID.randomUUID().toString()
         val primary =
             a.button("Отправить", true) {
                 if (recorder != null) return@button
-                if (food && picture.exists()) confirm(true)
-                else handleRequest(food, box.text.toString().trim())
+                val value = box.text.toString().trim()
+                val detected = plan(value)
+                val alarm = if (withAudio) null else captureReview.directReminder(detected)
+                when {
+                    alarm != null && alarm == offered ->
+                        approveCapture(messageToken, emptyList(), alarm)
+                    detected != null -> analyze(detected)
+                    value.isBlank() && !food && withAudio -> saveLocal(false)
+                    plain(value) -> sayHere(value)
+                    else -> ask()
+                }
             }
+        val buttons = a.row().apply { gravity = Gravity.CENTER_VERTICAL }
+        if (!withAudio) {
+            // Leave enough room for the primary verb at 200% font scale on the cover.
+            val microphone =
+                if (a.resources.configuration.fontScale > 1.35f) {
+                    a.iconAction("Голос", R.drawable.ic_talk) { record() }
+                        .apply { background = a.surface(Paper.faint, 25) }
+                } else {
+                    a.inkButton(a.button("Голос") { record() }, R.drawable.ic_talk).apply {
+                        setPadding(a.dp(9), a.dp(6), a.dp(9), a.dp(6))
+                        compoundDrawablePadding = a.dp(5)
+                    }
+                }
+            buttons.addView(
+                microphone,
+                LinearLayout.LayoutParams(-2, -2).apply { marginEnd = a.dp(7) },
+            )
+        }
+        buttons.addView(primary, LinearLayout.LayoutParams(0, -2, 1f))
+        c.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = a.dp(10) })
+        c.addView(contextHint)
+        if (!food || !picture.exists()) writeContext(c, food)
+        val manual = link(localSave) { saveLocal(food) }
+        val cloud =
+            link("Обсудить в OpenAI") {
+                val query = box.text.toString().trim()
+                if (query.isNotBlank())
+                    a.withKey { key ->
+                        send(
+                            key,
+                            query,
+                            autoFacts(food),
+                            null,
+                            food,
+                            previousEnabled && prior(food).isNotBlank(),
+                            original = if (food) null else query,
+                        )
+                    }
+            }
+        extra.addView(manual)
+        extra.addView(cloud)
+        c.addView(extra)
         fun update(value: String) {
             val skill = if (food) null else LocalSkill.match(value)
-            val remember = !food && LocalSkill.memoryText(value) != null
+            val search = !food && !reflecting && LocalSkill.documentQuery(value) != null
+            val remember = !food && !reflecting && LocalSkill.memoryText(value) != null
+            val intake = plan(value)
+            val blank = value.isBlank()
+            val saveAudio = !food && blank && withAudio
+            val sendLocal = intake == null && plain(value)
+            val direct = if (withAudio) null else captureReview.directReminder(intake)
+            offered = direct
             primary.text =
                 when {
                     remember -> "Запомнить"
+                    search -> "Найти на телефоне"
+                    direct != null -> "Напомнить в ${intake?.reminder?.time}"
+                    intake != null -> intake.button
                     skill != null -> skill.label
                     food && picture.exists() -> "Фото и текст"
-                    else -> "Отправить"
+                    saveAudio -> "Сохранить с аудио"
+                    sendLocal -> "Отправить"
+                    blank && !food -> "Написать"
+                    else -> "Спросить OpenAI"
                 }
+            primary.visibility = if (blank && !food && !withAudio) View.GONE else View.VISIBLE
+            primary.isEnabled = !blank || (food && picture.exists()) || withAudio
+            primary.alpha = if (primary.isEnabled) 1f else .5f
             contextHint.text =
                 when {
                     remember ->
-                        if (memory.include)
-                            "Подсказка сохранится локально и будет добавляться к следующим запросам."
-                        else "Сохраним подсказку только на телефоне."
-                    skill != null -> "Откроется на телефоне, без отправки в сеть."
+                        if (memory.include) "Подсказка добавится к следующим запросам."
+                        else "Сохранится только на телефоне."
+                    intake?.question != null && !focus.scope -> "Ответы по записям выключены."
+                    direct != null ->
+                        "${a.dateLabel(intake?.reminder?.date.toString())} · ${direct.first}. Время примерное."
+                    intake != null -> intake.hint
+                    search || skill != null -> "На телефоне, без отправки в сеть"
+                    saveAudio -> "Без отправки в сеть"
+                    sendLocal ->
+                        if (prefs.getBoolean("keepChats", true)) "Только в беседу на телефоне"
+                        else "До выхода из диалога · история выключена"
                     food && picture.exists() -> "Перед отправкой в OpenAI можно убрать вложение."
-                    else ->
-                        if (prior(food).isNotBlank() || (!food && memory.include))
-                            "Можно изменить контекст перед отправкой в OpenAI."
-                        else "В OpenAI уйдёт только сообщение."
+                    blank -> "На телефоне, пока вы не выберете OpenAI."
+                    prior(food).isNotBlank() || (!food && memory.include) ->
+                        "Можно изменить контекст перед отправкой в OpenAI."
+                    else -> "В OpenAI уйдёт только текст сообщения."
                 }
+            manual.visibility =
+                if (!saveAudio && (!blank || withAudio || food)) View.VISIBLE else View.GONE
+            cloud.visibility =
+                if (!blank && (sendLocal || intake != null)) View.VISIBLE else View.GONE
+            if (cloud.visibility == View.VISIBLE)
+                cloud.text =
+                    if (autoFacts(food).isNotEmpty()) "Текст и контекст в OpenAI"
+                    else "Обсудить текст в OpenAI"
+        }
+        box.doAfterTextChanged { edit ->
+            val value = edit.toString()
+            state.draft(food, value)
+            update(value)
         }
         update(box.text.toString())
-        box.doAfterTextChanged {
-            state.draft(food, it.toString())
-            update(it.toString())
-        }
-        if (audio.exists()) {
-            actions.addView(
-                a.button("Разобрать голос в OpenAI", true) {
-                    if (recorder == null) transcribe(food, true)
-                }
-            )
-            actions.addView(
-                a.text(
-                    "В OpenAI уйдёт запись, затем текст с выбранным контекстом. Можно сохранить голос на телефоне.",
-                    13f,
-                )
-            )
-            actions.addView(
-                a.button("Только расшифровать в OpenAI") { if (recorder == null) transcribe(food) }
-            )
-            pair(
-                actions,
-                "Прослушать",
-                "Убрать аудио",
-                { a.listen(audio) },
-                {
-                    audio.delete()
-                    open(food)
-                },
-            )
-        } else {
-            val sendLine = a.row()
-            recordButton = a.button("Голос") { record() }
-            sendLine.addView(
-                recordButton,
-                LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = a.dp(6) },
-            )
-            sendLine.addView(primary, LinearLayout.LayoutParams(0, -2, 1.75f))
-            actions.addView(
-                sendLine,
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = a.dp(8) },
-            )
-            actions.addView(contextHint)
-        }
-        recording.addView(a.text("Идёт запись…", 20f, bold = true))
-        if (!food || !picture.exists()) writeContext(recording, food)
-        recording.addView(
-            a.button("Отправить голос в OpenAI", true) {
-                if (endRecording()) {
-                    open(food)
-                    transcribe(food, true)
-                }
-            }
-        )
-        recording.addView(
-            a.button("Остановить и прослушать") {
-                stopRecording()
-                if (audio.exists()) a.listen(audio)
-            }
-        )
-        recording.addView(
-            a.text(
-                "При отправке помощник расшифрует голос и разберёт текст с выбранным контекстом. Без фото.",
-                13f,
-            )
-        )
-        recording.addView(
-            a.button("Отменить запись") {
-                endRecording()
-                audio.delete()
-                open(food)
-            }
-        )
         if (!food) {
-            if (thread.isBlank() && !audio.exists()) {
-                val suggestions =
-                    a.column().apply {
-                        setPadding(a.dp(6), a.dp(4), a.dp(6), a.dp(4))
-                        background = a.bg(Color.rgb(245, 248, 243), 14)
-                    }
-                shortcutsRow(
-                    suggestions,
-                    "Моя неделя" to { performSkill(LocalSkill.WEEK) },
-                    "Вопросы о дне" to { questions() },
-                )
-                actions.addView(
-                    suggestions,
-                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = a.dp(8) },
-                )
+            if (thread.isBlank() && !withAudio && !reflecting) {
+                side.addView(a.eyebrow("Можно спросить"))
+                fun example(label: String) {
+                    side.addView(
+                        a.action(label) {
+                            if (box.text.isNotBlank()) {
+                                box.append(if (box.text.endsWith(' ')) label else " $label")
+                                return@action
+                            }
+                            box.setText(label)
+                            analyze(requireNotNull(LocalIntake.read(label)))
+                        }
+                    )
+                }
+                example("Как прошла неделя?")
+                example("Что мне сейчас важнее?")
+                side.addView(a.action("Вопросы о дне", R.drawable.ic_book) { questions() })
             }
+            a.rule(side, 10, 6)
             shortcutsRow(
-                actions,
+                side,
                 "Навыки" to { skills() },
                 "Беседы" to { history() },
                 (if (memory.count == 0) "Память" else "Память · ${memory.count}") to
@@ -1132,44 +1623,29 @@ class CompanionDesk(private val a: MainActivity) {
                         showMemory()
                     },
             )
+            side.addView(a.action("Прикрепить данные", R.drawable.ic_plus) { confirm(false) })
+            if (thread.isBlank() && (rawDraft.isNotBlank() || withAudio))
+                side.addView(link("Очистить черновик") { newChat(false) })
         } else {
-            pair(actions, "Камера", "Галерея", { photo(false, false) }, { photo(false, true) })
+            pair(side, "Камера", "Галерея", { photo(false, false) }, { photo(false, true) })
             shortcutsRow(
-                actions,
+                side,
                 "Снять QR / штрихкод" to { photo(true, false) },
                 "Код с фото" to { photo(true, true) },
             )
+            if (!picture.exists())
+                side.addView(a.action("Прикрепить данные", R.drawable.ic_plus) { confirm(true) })
+            shortcutsRow(side, "В диалог" to { open(false) }, "Очистить" to { newChat(true) })
         }
-        val save = if (food) "Сохранить блюдо без AI" else "В дневник без AI"
-        if (!audio.exists() && !(food && picture.exists()))
-            shortcutsRow(
-                actions,
-                "Прикрепить данные" to { confirm(food) },
-                save to { saveLocal(food) },
-            )
-        else actions.addView(a.button(save) { if (recorder == null) saveLocal(food) })
-        if (food)
-            shortcutsRow(actions, "В диалог" to { open(false) }, "Очистить" to { newChat(true) })
-        val scroll = ScrollView(a).apply { addView(c) }
-        active =
-            AlertDialog.Builder(a)
-                .setTitle(if (food) "Моя еда" else "Помощник · Тихо")
-                .setView(scroll)
-                .setNegativeButton("Закрыть", null)
-                .create()
-                .apply {
-                    setOnDismissListener {
-                        if (active === this) {
-                            active = null
-                            stopRecording()
-                        }
-                    }
-                    show()
-                    if (response.length > 550)
-                        box.post {
-                            scroll.smoothScrollTo(0, (box.top - a.dp(180)).coerceAtLeast(0))
-                        }
-                }
+        val desk = page()
+        desk.display(
+            if (food) "Моя еда" else "Диалог",
+            AdaptiveColumns(a, c, side, divided = true),
+            if (food) null else ::skills,
+        )
+        desk.followEditor(box, buttons, contextHint)
+        if (focusInput) desk.edit(box)
+        focusInput = false
     }
 
     private fun questions() {
@@ -1226,7 +1702,7 @@ class CompanionDesk(private val a: MainActivity) {
             .setView(ScrollView(a).apply { addView(c) })
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Сохранить") { _, _ ->
-                prefs.edit().putBoolean("fastFood", fast.isChecked).apply()
+                prefs.edit { putBoolean("fastFood", fast.isChecked) }
                 if (daily.isChecked)
                     a.askPermission(Manifest.permission.POST_NOTIFICATIONS) {
                         DailyBrief.schedule(a, true)
@@ -1432,11 +1908,9 @@ class CompanionDesk(private val a: MainActivity) {
             )
                 obj.remove("memoryQuote")
             if (!food && !continuation) chats.archive(state.read(false, "thread"))
+            if (!food) temporaryTurn = null
             state.rememberTurn(food, question, obj, continuation, original)
-            prefs
-                .edit()
-                .putBoolean(if (food) "meal.withHistory" else "chat.withHistory", true)
-                .apply()
+            prefs.edit { putBoolean(if (food) "meal.withHistory" else "chat.withHistory", true) }
             if (!food) memoryEnabled = true
             open(food)
             if ((obj.optJSONArray("records")?.length() ?: 0) > 0) review(obj)
@@ -1486,7 +1960,7 @@ class CompanionDesk(private val a: MainActivity) {
                 else null
             val row =
                 a.column().apply {
-                    background = a.bg(Color.rgb(235, 242, 232), 16)
+                    background = a.bg(Paper.faint, 16)
                     setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8))
                 }
             val heading = a.text("", 16f, bold = true)
@@ -1512,9 +1986,7 @@ class CompanionDesk(private val a: MainActivity) {
             sync()
             row.addView(heading)
             row.addView(preview)
-            row.setOnClickListener {
-                form.visibility = if (form.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            }
+            row.setOnClickListener { form.isVisible = !form.isVisible }
             listOfNotNull(title, note, value).forEach { it.doAfterTextChanged { sync() } }
             tick.setOnCheckedChangeListener { _, _ -> sync() }
             c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = a.dp(8) })
