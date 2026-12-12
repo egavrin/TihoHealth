@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; media-src 'self' data:; connect-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
+  <title>Tiho · Interactive demo</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="demo.css">
+  <script defer src="demo.js"></script>
+</head>
+<body>
+  <svg class="glyphs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <!-- Tiho Android vector paths, also used by the app. -->
+      <g id="g-mark"><path fill="#095c4b" fill-rule="evenodd" d="M34.7,73.8C38.3,63.6 33.6,57.2 36.1,48.7C40.1,34.9 54.7,36.1 67.9,31.6C71.1,46.2 67.2,56.5 55,61.8C46.4,65.5 41.2,67.6 36.4,74.5C35.5,75.9 34.2,75.1 34.7,73.8Z M40.1,65.4C43.6,55.6 53,44.3 61.2,39.2C53.5,47.5 46.9,58.4 40.1,65.4Z"/><path fill="#bc724e" d="M70,64.3a5,5 0,1 0,0 10a5,5 0,1 0,0 -10"/></g>
+      <symbol id="g-book" viewBox="0 0 24 24"><path d="M2,5 Q6,3 12,6 Q18,3 22,5 L22,20 Q18,18 12,21 Q6,18 2,20 Z M12,6 L12,21"/></symbol>
+      <symbol id="g-paper" viewBox="0 0 24 24"><path d="M5,2 L15,2 L20,7 L20,22 L5,22 Z M15,2 L15,7 L20,7 M9,12 L16,12 M9,16 L14,16"/></symbol>
+      <symbol id="g-talk" viewBox="0 0 24 24"><path d="M9,5 A3,3 0,1 1,15 5 L15,12 A3,3 0,1 1,9 12 Z M5,10 L5,12 A7,7 0,0 0,19 12 L19,10 M12,19 L12,22 M9,22 L15,22"/></symbol>
+      <symbol id="g-send" viewBox="0 0 24 24"><path d="M12,20 L12,4 M4.5,11.5 L12,4 L19.5,11.5"/></symbol>
+      <symbol id="g-attach" viewBox="0 0 24 24"><path d="M20,11 L11.5,19.5 A5.5,5.5 0,0 1,3.7 11.7 L13.3,2.1 A3.6,3.6 0,0 1,18.4 7.2 L8.5,17.1 A1.8,1.8 0,0 1,6 14.6 L14.6,6"/></symbol>
+      <symbol id="g-arrow" viewBox="0 0 24 24"><path d="M9,5 L16,12 L9,19"/></symbol>
+      <symbol id="g-play" viewBox="0 0 24 24"><path d="M6,4 L19,12 L6,20 Z"/></symbol>
+      <symbol id="g-close" viewBox="0 0 24 24"><path d="M5,5 L19,19 M19,5 L5,19"/></symbol>
+      <symbol id="g-return" viewBox="0 0 24 24"><path d="M20,12 L4,12 M11,5 L4,12 L11,19"/></symbol>
+      <symbol id="g-clock" viewBox="0 0 24 24"><path d="M12,3 A9,9 0,1 1,11.99 3 Z M12,7 L12,12 L16,14"/></symbol>
+      <symbol id="g-calendar" viewBox="0 0 24 24"><path d="M3,6 Q3,4 5,4 L19,4 Q21,4 21,6 L21,19 Q21,21 19,21 L5,21 Q3,21 3,19 Z M3,9 L21,9 M8,2 L8,6 M16,2 L16,6 M8,14 L10,14"/></symbol>
+      <symbol id="g-diet" viewBox="0 0 24 24"><path d="M2,11 L22,11 Q20,20 12,20 Q4,20 2,11 Z M13,11 L19,3 M6,7 Q8,2 12,5 Q10,9 6,7"/></symbol>
+      <symbol id="g-camera" viewBox="0 0 24 24"><path d="M3,7 L7,7 L9,4 L15,4 L17,7 L21,7 L21,20 L3,20 Z M16,13 A4,4 0,1 1,8 13 A4,4 0,1 1,16 13"/></symbol>
+      <symbol id="g-write" viewBox="0 0 24 24"><path d="M15,5 L18,2 Q19,1 20,2 L22,4 Q23,5 22,6 L8,20 L2,22 L4,16 Z M14,6 L18,10 M4,16 L8,20"/></symbol>
+      <symbol id="g-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M3 8.5h18M3 15.5h18"/></symbol>
+      <symbol id="g-again" viewBox="0 0 24 24"><path d="M3 11V5m0 6h6M3 11a9 9 0 1 1 2.8 7.6"/></symbol>
+      <symbol id="g-next" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+      <symbol id="g-go" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+      <symbol id="g-private" viewBox="0 0 24 24"><rect x="3" y="10.2" width="18" height="12" rx="2.4"/><path d="M6.5 10.2V7a5.5 5.5 0 0 1 11 0v3.2"/></symbol>
+      <symbol id="g-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v1M12 21v1M2 12h1M21 12h1M4.9 4.9l.8.8M18.3 18.3l.8.8M19.1 4.9l-.8.8M5.7 18.3l-.8.8"/></symbol>
+      <symbol id="g-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.4M4 12h.4M4 18h.4"/></symbol>
+      <symbol id="g-prefs" viewBox="0 0 24 24"><path d="M3 7h2M11 7h10M3 17h10M19 17h2"/><circle cx="8" cy="7" r="3"/><circle cx="16" cy="17" r="3"/></symbol>
+      <symbol id="g-check" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
+      <symbol id="g-pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14"/></symbol>
+    </defs>
+  </svg>
+  <header id="mast">
+    <div class="identity">
+      <span class="wordmark">Tiho<svg class="leaf" aria-hidden="true" viewBox="32 28 46 51"><use href="#g-mark"/></svg></span>
+      <span id="descriptor">Interactive demo</span>
+    </div>
+    <div class="tools">
+      <button data-action="lang" id="lang"><svg aria-hidden="true"><use href="#g-globe"/></svg><span>Русский</span></button>
+      <button data-action="reset" id="reset"><svg aria-hidden="true"><use href="#g-again"/></svg><span>Restart</span></button>
+    </div>
+  </header>
+  <main>
+    <div class="progress" aria-hidden="true">
+      <div id="segments"><span></span><span></span><span></span></div>
+      <span id="count">01 &nbsp; / &nbsp; 03</span>
+    </div>
+    <h1 id="title" tabindex="-1">Leave a thought.</h1>
+    <p id="story"></p>
+    <button id="next" class="primary"></button>
+    <section id="journal" aria-label="Sample journal"></section>
+    <nav id="chapters" aria-label="Demo chapters"></nav>
+    <p id="privacy"><svg aria-hidden="true"><use href="#g-private"/></svg><span>Fictional data. Nothing is uploaded.</span></p>
+  </main>
+  <p role="status" id="live" class="sr-only"></p>
+  <dialog id="detail" aria-labelledby="detail-title"></dialog>
+  <audio id="voice" preload="none"></audio>
+  <noscript>This offline demo needs JavaScript. No information is sent anywhere.</noscript>
+</body>
+</html>
