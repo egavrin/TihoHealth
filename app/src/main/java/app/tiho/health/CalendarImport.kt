@@ -27,7 +27,7 @@ internal object CalendarImport {
             )
             ?.use { cursor ->
                 while (cursor.moveToNext()) {
-                    sources.add(Source(cursor.getLong(0), cursor.getString(1) ?: "Календарь"))
+                    sources.add(Source(cursor.getLong(0), cursor.getString(1) ?: context.words("Календарь","Calendar")))
                 }
             }
         return sources
@@ -64,7 +64,7 @@ internal object CalendarImport {
                     .put("state", "planned")
                     .put("calendarKey", key)
                     .put("calendarSourceId", sourceId)
-                    .put("source", "Календарь · ручной импорт")
+                    .put("source", localText("Календарь","Calendar"))
             VisitTime.write(r, if (allDay) null else Instant.ofEpochMilli(begin), day)
             return r
         }
@@ -183,6 +183,7 @@ internal object CalendarImport {
         sources: Set<Long>,
         first: LocalDate,
         last: LocalDate,
+        alarms: Boolean = false,
     ): Changes {
         val stored =
             store.records().filter {
@@ -226,7 +227,7 @@ internal object CalendarImport {
             )
                 continue
             if (
-                original != null &&
+                original != null && !original.optBoolean("calendarMissing") &&
                     original.optString("calendarKey") == v.key &&
                     original.optString("title") == v.title &&
                     (if (v.allDay)
@@ -235,7 +236,13 @@ internal object CalendarImport {
             )
                 continue
             if (original == null) added++
-            updates.add(v.record(original?.getString("id") ?: v.key))
+            val changed = original ?: v.record(v.key)
+            if (original != null) {
+                changed.remove("calendarMissing")
+                changed.put("calendarKey",v.key).put("calendarSourceId",v.sourceId).put("title",v.title)
+                VisitTime.write(changed, if(v.allDay) null else Instant.ofEpochMilli(v.begin), v.day)
+            } else if (!alarms) changed.put("reminderOff",true)
+            updates.add(changed)
         }
         val seen = visits.map { it.key }.toSet()
         val missing =
@@ -247,7 +254,11 @@ internal object CalendarImport {
                     it.optString("state") != "done" &&
                     VisitTime.day(it) in first.toString()..last.toString()
             }
+        val updated = updates.size - added
+        missing.filterNot { it.optBoolean("calendarMissing") }.forEach {
+            updates.add(it.put("calendarMissing",true))
+        }
         store.applyCalendarChanges(updates)
-        return Changes(added, updates.size - added, missing, conflicts)
+        return Changes(added, updated, missing, conflicts)
     }
 }

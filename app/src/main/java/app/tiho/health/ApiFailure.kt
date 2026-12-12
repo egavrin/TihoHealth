@@ -13,23 +13,23 @@ class ApiFailure(status: Int, code: String, detail: String) : Exception() {
     override val message =
         "OpenAI · HTTP $status\n" +
             when {
-                region -> "OpenAI не обслуживает регион этого подключения. Замена ключа не поможет."
+                region -> localText("OpenAI не обслуживает регион этого подключения. Замена ключа не поможет.", "OpenAI does not support the region of this connection. Changing keys will not help.")
                 code == "model_not_found" ->
-                    "У проекта нет доступа к этой модели. Проверьте настройки проекта в OpenAI."
+                    localText("У проекта нет доступа к этой модели. Проверьте настройки проекта в OpenAI.", "This project cannot access that model. Check your OpenAI project settings.")
                 scope ->
-                    "Недостаточно прав. Проверьте доступ ключа к запрошенной операции и права проекта в OpenAI."
-                code == "ip_not_authorized" -> "Адрес этой сети не разрешён для проекта OpenAI."
+                    localText("Недостаточно прав. Проверьте доступ ключа к запрошенной операции и права проекта в OpenAI.", "Check the key’s permissions for this operation and your OpenAI project permissions.")
+                code == "ip_not_authorized" -> localText("Адрес этой сети не разрешён для проекта OpenAI.", "This network is not on your OpenAI project’s allowlist.")
                 status == 401 ->
-                    "Проверьте ключ OpenAI и его принадлежность проекту. Возможно, ключ отозван."
+                    localText("Проверьте ключ OpenAI и его принадлежность проекту. Возможно, ключ отозван.", "Check your OpenAI key and project. The key may have been revoked.")
                 status == 403 ->
-                    "Запрос отклонён. Проверьте доступ проекта, ограничения сети и доступность OpenAI в регионе. Сервер не уточнил причину."
+                    localText("Запрос отклонён. Проверьте доступ проекта, ограничения сети и доступность OpenAI в регионе. Сервер не уточнил причину.", "OpenAI declined the request without specifying why. Check the project, network restrictions and service availability in this region.")
                 code in
                     setOf(
                         "insufficient_quota",
                         "credit_balance_exhausted",
                         "billing_hard_limit_reached",
-                    ) -> "Проверьте баланс API и лимит расходов проекта OpenAI."
-                status == 429 -> "Слишком много запросов. Повторите позже."
-                else -> "Запрос не выполнен. Повторите позже."
+                    ) -> localText("Проверьте баланс API и лимит расходов проекта OpenAI.", "Check your OpenAI API balance and project spending limit.")
+                status == 429 -> localText("Слишком много запросов. Повторите позже.", "Too many requests. Try later.")
+                else -> localText("Запрос не выполнен. Повторите позже.", "Request failed. Try later.")
             }
 }

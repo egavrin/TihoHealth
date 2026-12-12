@@ -43,7 +43,7 @@ class DailyBrief : BroadcastReceiver() {
             return
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel("brief", "Утро", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel("brief", c.getString(R.string.ui_morning), NotificationManager.IMPORTANCE_LOW)
         )
         val open =
             PendingIntent.getActivity(
@@ -57,8 +57,8 @@ class DailyBrief : BroadcastReceiver() {
             1,
             NotificationCompat.Builder(c, "brief")
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                .setContentTitle("Тихо · доброе утро")
-                .setContentText("Открыть сводку за неделю")
+                .setContentTitle(c.getString(R.string.ui_tiho_good_morning))
+                .setContentText(c.getString(R.string.ui_open_the_weekly_summary))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build(),

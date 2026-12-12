@@ -95,8 +95,7 @@ internal class RecordTile(private val a: MainActivity) : LinearLayout(a) {
 
     fun bind(record: JSONObject): RecordTile {
         val kind = record.optString("kind")
-        val type =
-            if (kind == "task" && record.has("remindAt")) "Напоминание" else a.kindLabel(kind)
+        val type = a.labelFor(record)
         val title = record.optString("title")
         date.text = a.recordedDate(record) + "  ·  " + type
         val nutrition = MealNutrition.read(record)
@@ -118,21 +117,20 @@ internal class RecordTile(private val a: MainActivity) : LinearLayout(a) {
         note.text =
             listOfNotNull(
                     nutrition?.description(),
-                    words.takeIf { it != title && it.isNotEmpty() }?.take(160),
+                    words.takeIf { it != title && it.isNotEmpty() && !(record.has("originalText") && it.startsWith(title)) }?.take(160),
                 )
                 .joinToString("\n")
         note.visibility = if (note.text.isBlank()) GONE else VISIBLE
         val source =
             nutrition?.let { it.portionDescription() + " · " + it.sourceText }
-                ?: record
-                    .optString("source")
+                ?: a.sourceLabel(record)
                     .removeSuffix(" · срок не указан")
                     .removeSuffix(" · срок не указан.")
         val status = a.statusText(record)
         origin.text = listOf(source, status).filter { it.isNotBlank() }.joinToString(" · ")
         origin.visibility = if (origin.text.isBlank()) GONE else VISIBLE
         contentDescription =
-            listOf("Открыть ${name.text}", date.text, note.text, origin.text)
+            listOf(a.getString(R.string.ui_open_1_s, name.text), date.text, note.text, origin.text)
                 .filter { it.isNotBlank() }
                 .joinToString(". ")
         setOnClickListener { a.detail(record) }
@@ -167,7 +165,7 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
                         android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH or
                             android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
                     isSingleLine = true
-                    hint = "Поиск по записям"
+                    hint = a.getString(R.string.ui_search_entries)
                     contentDescription = hint
                     background = bg(Paper.sand, 16)
                     textSize = 16f
@@ -183,7 +181,7 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
                         box.windowInsetsController?.hide(android.view.WindowInsets.Type.ime())
                     }
                     .apply {
-                        contentDescription = "Очистить поиск"
+                        contentDescription = a.getString(R.string.ui_clear_search)
                         textSize = 22f
                         visibility = View.GONE
                     }
@@ -200,7 +198,7 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
                 },
             )
             val empty =
-                text("Ничего не найдено. Попробуйте другое слово.", 16f).apply {
+                text(a.getString(R.string.ui_no_results_try_another_word), 16f).apply {
                     visibility = View.GONE
                 }
             entries.addView(empty)
@@ -231,6 +229,9 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
                     else
                         all.filter { r ->
                             queryKeys[r.optString("kind")].orEmpty().contains(query, true) ||
+                                a.labelFor(r).contains(query,true) ||
+                                r.optString("originalText").contains(query,true) ||
+                                a.sourceLabel(r).contains(query,true) ||
                                 terms.any { key -> r.optString(key).contains(query, true) } ||
                                 (r.optString("kind") == "visit" &&
                                     (recordedDate(r).contains(query, true) ||
@@ -245,8 +246,8 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
             entries.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
             val context =
                 column().apply {
-                    addView(eyebrow("Быстрый поиск"))
-                    for (label in listOf("Сон", "Еда", "Встреча", "Документ", "Следующий шаг")) {
+                    addView(eyebrow(a.getString(R.string.ui_quick_search)))
+                    for (label in listOf(a.getString(R.string.ui_sleep), a.getString(R.string.ui_food), a.getString(R.string.ui_appointment), a.getString(R.string.ui_document), a.getString(R.string.ui_next_step))) {
                         addView(
                             action(label) {
                                 box.setText(label)
@@ -259,8 +260,8 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
                         )
                     }
                     rule(this)
-                    addView(action("Мои анализы", R.drawable.ic_paper) { labs.show() })
-                    addView(action("Динамика", R.drawable.ic_pulse) { Insights.show(a, 7) })
+                    addView(action(a.getString(R.string.ui_my_documents), R.drawable.ic_paper) { labs.show() })
+                    addView(action(a.getString(R.string.ui_trends), R.drawable.ic_pulse) { Insights.show(a, 7) })
                 }
             val secondary = ScrollView(a).apply { addView(context) }
             val panes =

@@ -34,8 +34,8 @@ internal class SleepDuration(
             }
         }
 
-    private val hours = field("Часы", total?.div(60))
-    private val minutes = field("Минуты", total?.rem(60))
+    private val hours = field(a.getString(R.string.ui_hours), total?.div(60))
+    private val minutes = field(a.getString(R.string.ui_minutes), total?.rem(60))
 
     init {
         parent.addView(row)
@@ -47,13 +47,13 @@ internal class SleepDuration(
         val whole = if (h.isEmpty()) 0 else h.toIntOrNull()
         val rest = if (m.isEmpty()) 0 else m.toIntOrNull()
         if (h.isBlank() && m.isBlank() || whole == null || whole !in 0..24) {
-            hours.error = "Укажите длительность сна до 24 часов."
+            hours.error = a.getString(R.string.ui_enter_a_sleep_duration_up_to)
             hours.requestFocus()
             return false
         }
         if (rest == null || rest !in 0..59 || whole == 24 && rest != 0) {
             minutes.error =
-                if (whole == 24) "Длительность сна больше 24 часов." else "Минуты от 0 до 59."
+                if (whole == 24) a.getString(R.string.ui_sleep_duration_is_over_24_hours) else a.getString(R.string.ui_enter_minutes_from_0_to_59)
             minutes.requestFocus()
             return false
         }

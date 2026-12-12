@@ -18,6 +18,7 @@ internal class AdaptiveColumns(
     private val divided: Boolean = false,
     private val pictureWhenWide: Boolean = false,
     private val followUp: View? = null,
+    private val wideOnly: View? = null,
 ) : LinearLayout(a) {
     private var expanded: Boolean? = null
     private val rule =
@@ -43,6 +44,7 @@ internal class AdaptiveColumns(
         if (expanded != both) {
             expanded = both
             picture?.visibility = if (both) VISIBLE else GONE
+            wideOnly?.visibility = if (both) VISIBLE else GONE
             // In a single column the chart and its sources belong immediately after the reply.
             followUp?.let { footer ->
                 (footer.parent as? LinearLayout)?.removeView(footer)

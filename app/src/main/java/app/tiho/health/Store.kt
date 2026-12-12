@@ -8,7 +8,14 @@ import java.time.*
 import java.util.UUID
 import org.json.*
 
-class Store(val context: Context) {
+/** UI and scheduled work share one in-process file owner. Mutations run on Main. */
+class Store private constructor(val context: Application) {
+    companion object {
+        private var instance: Store? = null
+        @Synchronized fun shared(context: Context): Store =
+            instance ?: Store(context.applicationContext as Application).also { instance = it }
+    }
+
     private val file = File(context.filesDir, "records.json")
     var data =
         if (file.exists()) JSONObject(file.readText()) else JSONObject().put("records", JSONArray())
@@ -48,6 +55,37 @@ class Store(val context: Context) {
         data.put("records", JSONArray(items))
         save()
         Reminders.schedule(context, record)
+    }
+
+    internal fun applyHealth(rows: List<JSONObject>): Int {
+        val previous = data
+        val current = records().associateByTo(linkedMapOf()) { it.getString("id") }
+        val deleted = data.optJSONArray("deletedIds")
+        val blocked = (0 until (deleted?.length() ?: 0)).map { deleted!!.getString(it) }.toSet()
+        val time = Instant.now().toString()
+        var changed = 0
+        for (row in rows) {
+            val id = row.getString("id")
+            require(id.startsWith("hc-") && row.optString("kind") in setOf("sleep","activity","steps"))
+            val existing = current[id]
+            if (id in blocked || existing?.optBoolean("userEdited")==true) continue
+            if (existing!=null && existing.optDouble("value")==row.optDouble("value") &&
+                existing.optString("source")==row.optString("source") &&
+                existing.optString("date")==row.optString("date") &&
+                existing.optString("title")==row.optString("title")) continue
+            current[id] = row.put("modifiedAt",time)
+            changed++
+        }
+        if (changed>0) {
+            data = JSONObject(previous.toString()).put("records", JSONArray(current.values.toList()))
+            try {
+                save()
+            } catch (failure: Exception) {
+                data=previous
+                throw failure
+            }
+        }
+        return changed
     }
 
     internal fun applyCalendarChanges(changes: List<JSONObject>) {
@@ -91,16 +129,16 @@ class Store(val context: Context) {
         val source =
             JSONObject()
                 .put("kind", "source")
-                .put("title", "Сообщение помощнику")
+                .put("title", context.getString(R.string.ui_message_to_tiho))
                 .put("note", message)
-                .put("source", "Текст сообщения или расшифровка · без других реплик")
+                .put("source", context.getString(R.string.ui_message_or_transcript_only_without_other))
         val task =
             JSONObject()
                 .put("kind", "task")
                 .put("title", approved.getString("title"))
                 .put("note", approved.getString("note"))
                 .put("state", "waiting")
-                .put("source", "Из диалога · проверено пользователем")
+                .put("source", context.getString(R.string.ui_from_conversation_reviewed))
         appendNew(listOf(source, task)) { fresh ->
             fresh.last().put("sourceId", fresh.first().getString("id"))
         }
@@ -122,12 +160,35 @@ class Store(val context: Context) {
                     .put("title", waiting)
                     .put("note", "")
                     .put("state", "waiting")
-                    .put("source", "После визита · подтверждено")
+                    .put("source", context.getString(R.string.ui_after_visit_confirmed))
             )
         return appendNew(entries) { fresh ->
             fresh.forEach { it.put("captureId", token) }
             if (fresh.size > 1) fresh.last().put("sourceId", fresh.first().getString("id"))
         }
+    }
+
+    /** The user's words are the durable original. Classification and replies never edit them. */
+    internal fun sendMessage(
+        token: String,
+        text: String,
+        audio: String?,
+        documentId: String?,
+        category: String?,
+    ): JSONObject {
+        require(token.isNotBlank() && (text.isNotBlank() || audio != null))
+        val existing = records()
+        existing.firstOrNull { it.optString("captureId") == token }?.let { return it }
+        require(documentId == null || existing.any { it.optString("kind") == "labSource" && it.optString("id") == documentId })
+        val row = JSONObject().put("kind","journal").put("captureId", token)
+            .put("originalText", text)
+            .put("title", text.lineSequence().first().take(70).ifBlank { context.getString(R.string.saved_audio) })
+            .put("note", text).put("source", context.getString(R.string.diary))
+            .put("sentAt", Instant.now().toString())
+        if (category != null) row.put("category", category)
+        if (documentId != null) row.put("sourceId",documentId)
+        if (audio != null) row.put("audio",audio)
+        return appendNew(listOf(row)).single()
     }
 
     /**
@@ -139,6 +200,7 @@ class Store(val context: Context) {
         notes: List<String>,
         reminder: Pair<String, Instant>?,
         audio: String? = null,
+        sourceId: String? = null,
     ): List<JSONObject> {
         require(token.isNotBlank() && notes.size <= 12)
         val prior = records().filter { it.optString("captureId") == token }
@@ -148,9 +210,9 @@ class Store(val context: Context) {
                 .map { line ->
                     JSONObject()
                         .put("kind", "journal")
-                        .put("title", line.take(55).ifBlank { "Голосовая заметка" })
+                        .put("title", line.take(55).ifBlank { context.getString(R.string.ui_voice_note_2) })
                         .put("note", line)
-                        .put("source", "Из диалога · проверено")
+                        .put("source", context.getString(R.string.ui_from_conversation_reviewed_2))
                 }
                 .toMutableList()
         if (audio != null) entries.single().put("audio", audio)
@@ -164,13 +226,17 @@ class Store(val context: Context) {
                     .put("note", "")
                     .put("state", "planned")
                     .put("remindAt", at.toEpochMilli())
-                    .put("source", "Напоминание из диалога")
+                    .put("source", context.getString(R.string.ui_reminder_from_conversation))
             )
         }
         require(entries.isNotEmpty())
         val fresh =
             appendNew(entries) { created ->
-                created.forEach { it.put("captureId", token) }
+                created.forEach { entry ->
+                    entry.put("captureId", token)
+                    if (sourceId != null && records().any { it.optString("id") == sourceId })
+                        entry.put("sourceId", sourceId)
+                }
                 if (reminder != null)
                     created
                         .last()
@@ -265,6 +331,9 @@ class Store(val context: Context) {
             data = previous
             throw e
         }
+        removed.filter { it.optString("kind") == "labSource" }.forEach {
+            DocumentQueue.stop(context, it.getString("id"), delete=true)
+        }
         removed.filter(Reminders::supported).forEach { Reminders.cancel(context, it) }
         purgeUnusedMedia()
     }
@@ -281,7 +350,7 @@ class Store(val context: Context) {
         if (imported.isEmpty()) return 0
         imported.forEach { Reminders.cancel(context, it) }
         val ids = imported.map { it.optString("id") }.toSet()
-        data.put("records", JSONArray(records().filter { it.optString("id") !in ids }))
+        data.put("records", JSONArray(records().filter { it.optString("id") !in ids }.map { CareLinks.without(it,ids) }))
         save()
         return imported.size
     }
@@ -296,6 +365,7 @@ class Store(val context: Context) {
     }
 
     fun clear() {
+        DocumentQueue.clear(context)
         records().forEach { Reminders.cancel(context, it) }
         data = JSONObject().put("records", JSONArray())
         save()
@@ -377,14 +447,14 @@ class BootReceiver : BroadcastReceiver() {
             return
         if (c.getSharedPreferences("assistant", 0).getBoolean("daily", false))
             DailyBrief.schedule(c, true)
-        Store(c).records().forEach { Reminders.schedule(c, it) }
+        Store.shared(c).records().forEach { Reminders.schedule(c, it) }
     }
 }
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val record =
-            Store(c).records().find { it.optString("id") == i.getStringExtra("id") } ?: return
+            Store.shared(c).records().find { it.optString("id") == i.getStringExtra("id") } ?: return
         val time = runCatching { Reminders.time(record) }.getOrNull() ?: return
         if (time.isAfter(Instant.now())) return
         val isTask = record.optString("kind") == "task"
@@ -397,7 +467,7 @@ class ReminderReceiver : BroadcastReceiver() {
         nm.createNotificationChannel(
             NotificationChannel(
                 "care",
-                "Напоминания о заботе",
+                c.getString(R.string.ui_care_reminders),
                 NotificationManager.IMPORTANCE_DEFAULT,
             )
         )
@@ -417,10 +487,10 @@ class ReminderReceiver : BroadcastReceiver() {
                 1,
                 NotificationCompat.Builder(c, "care")
                     .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                    .setContentTitle("Тихо · ваш план")
+                    .setContentTitle(c.getString(R.string.ui_tiho_your_plan))
                     .setContentText(
-                        if (isTask) "У вас есть напоминание. Откройте приложение."
-                        else "У вас запланирована встреча. Откройте приложение."
+                        if (isTask) c.getString(R.string.ui_you_have_a_reminder_open_tiho)
+                        else c.getString(R.string.ui_you_have_an_appointment_open_tiho)
                     )
                     .setContentIntent(open)
                     .setAutoCancel(true)

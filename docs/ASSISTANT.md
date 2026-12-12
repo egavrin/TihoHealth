@@ -1,72 +1,51 @@
-# Помощник
+# One conversation, one journal
 
-## Одна беседа
+On **Today**, **Timeline**, **Care** and **Settings**, type in **Ask or leave a note**, speak with the microphone or attach a document with the paperclip. You can start during the welcome step. **Send** keeps an ordinary message on this device. The conversation opens at the result. Android Back returns to the previous section. **Undo** restores the last unchanged capture while the receipt is visible. It cannot unsend a network request.
 
-Внизу экранов «Сегодня», «Лента», «Забота» и «Настройки» есть **Написать** и **Говорить**. Обе кнопки открывают один «Диалог». Выбирать категорию заранее не нужно. В «Ленте» остался плюс для ручного ввода с полями.
+Find the words again in Timeline. Open the item to play its audio or return to the conversation. Editing a category leaves the original words alone. When a voice note has no caption, its audio is still the original. The document name above the editor is the current source for a [file question](LABS.md). Remove that attachment to ask about something else.
 
-**Написать.** «Отправить» оставляет обычную реплику в беседе на телефоне. «В дневник» сохраняет заметку сразу. Если «Тихо» узнаёт местное действие, на кнопке появится его название. Попробуйте «Как прошла неделя?», «Что мне сейчас важнее?», «Мои анализы», «Подготовиться к визиту», «Хочу помедитировать» или «Что ты помнишь?». Тот же набор доступен через «Навыки». Запрос «Найди в моих документах каштан» открывает [поиск на телефоне](LABS.md#поиск-по-страницам).
+## Speaking
 
-**Говорить.** После разрешения Android первое нажатие запускает микрофон. Видны таймер, условие передачи и отдельные «Остановить» и «Отменить». При отказе можно печатать. Готовый звук можно прослушать, дополнить текстом и сохранить кнопкой «Сохранить с аудио». Один черновик вмещает до десяти минут. Переход в фон останавливает запись. Принудительное завершение процесса во время записи может прервать ещё не завершённый фрагмент.
+1. Tap the microphone once. Android asks for access if needed. If access is declined, keep typing. The timer starts only in the foreground. There is no wake word.
+2. **Stop** leaves the recording ready to replay and edit. **Cancel** abandons this take. Appending preserves earlier audio. Leaving the app stops the recorder and keeps the draft locally. An unfinished segment can be lost if the OS kills the process during capture. The maximum draft is ten minutes.
+3. With a key, request transcription for this recording or enable **Settings → Transcribe on Stop**. With that switch on, pressing Stop starts a paid request for the new audio. Backgrounding, cancellation or the time limit alone do not authorize transcription. When appending to a transcribed clip, only the new segment is sent. A network error leaves the clip for retry. There is no offline speech recognition.
+4. Replay the audio, correct the words and press Send. To keep working later, leave it as a draft. Clearing a draft and removing a saved entry are separate actions. If Android speech playback is used, the selected system speech service controls its own processing.
 
-**Вернуться.** «Дописать» открывает текст, «Черновик» — существующий звук. «Продолжить» дописывает его. «Новая запись» отдельно спрашивает о замене. Отмена оставляет прежний звук. При запуске с нижней панели отмена ведёт в исходный раздел, при запуске из редактора — к тексту. «Назад» сохраняет незаконченный выбор. Ответ без ожидающего решения не становится новой заготовкой.
+## What a message can do
 
-## Что сохранить
+- **Keep a thought.** No answer or categorization is required. “I just wanted to talk” requests reflection without a task. A temporary conversation does not silently discard a voice draft.
+- **Separate a few things.** Try “Плохо спал, на обед опять не было времени. И пришёл результат, который ждал”. Review the offered entries and keep only the ones you want. They link to the original message. A missed lunch is not a meal, an unmeasured night has no duration and a result does not identify a visit.
+- **Answer a local question.** Try “How was my week?” or “Как прошла неделя?”. Check the coverage and open a dated source. A missing record means the app does not have it. “Find folder in my documents” searches readable pages here. The local commands also include **My meals**, **Prepare for my visit**, **A quiet pause** and **What do you remember?** Recognition is phrase based.
+- **Plan.** “Напомни завтра в 14:35 взять папку” can prepare a reminder. Choose a missing time and approve it. See [Care](CARE.md) for local suggestions based on a plan or waiting item. A draft, an opt-in suggestion and an approved alarm are different things.
 
-После фразы «Гулял у реки. Обед пропустил. Пришёл бланк.» нажмите «Разобрать». Карандаш возвращает текст для правки. Снимите галочку у лишнего пункта и сохраните два остальных. Это текстовые заметки. Пропущенный обед не пополнит пищевой дневник, упоминание бланка не закроет ожидание и не назначит визит. Частичный выбор не прикладывает ко всем заметкам общую запись голоса. Для сохранения целого звука используйте «Сохранить с аудио».
+## Priorities and memory
 
-«Просто хочу поговорить» оставляет разговор без предложений и задач. Для продолжения нажмите «Продолжить разговор». Из режима «Без записей и задач» можно вернуться к обычному диалогу. Распознавание намерений на телефоне ограничено набором формулировок. Если смысл определён неверно, измените текст или сохраните его одной заметкой.
+Choose a focus or leave it empty in **Settings → My priorities**. Change which sections appear on Today and which sources the assistant can use. **Today suggestions** controls reminder ideas, visit preparation and quiet hours. You can inspect why a suggestion appeared, open its evidence, pause or dismiss it. These checks use local facts. They do not poll a cloud model.
 
-Укажите напоминание своими словами. При точном запросе «Напомни завтра в 14:35 вернуть журнал» и разрешённых уведомлениях на экране видны предмет, день и кнопка с часами. Нажатие подтверждает напоминание. Если времени нет, выберите его. Для сочетания вопроса, рассказа и просьбы можно оставить только часть предложений. Время «в 7 вечера» лучше уточнить как «в 19:00». Кнопка «Отменить» возвращает последнюю добавленную группу, пока она не изменена. Возможность отмены не заменяет историю версий.
+**Settings → Memory and summaries** lets you review, edit or forget preferences and manage conversation history. You can also write “Remember that I prefer short lists”. The preference list is separate from journal entries. It supports up to 20 short entries, with a character limit. Including preferences in requests is a separate, initially disabled switch. Removing a preference does not change an old answer. Retention controls and unfinished drafts are separate. The readable ZIP includes saved messages, their saved answers and source files. It excludes the API key, local preference list and unsent drafts.
 
-## Голос и OpenAI
+## Meals
 
-Без ключа работают запись, воспроизведение, ручное сохранение и ответы по местным данным. Встроенного автономного распознавания речи нет.
+Use the meal or camera action on Today for food. A photo can stay on the device, with no estimate in the daily total. Add a description or request an estimate. Automatic photo processing is a separate choice for new meal photos. It gives no permission to process documents. Review the portion and correct any values against the package. Scaling a portion uses local arithmetic.
 
-- «Расшифровать в OpenAI» передаёт только звук. Можно исправить слова до сохранения. Если первая часть уже расшифрована, при продолжении отправляется только новая часть. Правки первой части остаются.
-- «Настройки → Расшифровывать при остановке» появляется после подключения ключа. По умолчанию выключено. После включения кнопка «Остановить» в диалоге запускает платную расшифровку новой записи. Перед началом видна подсказка. Сворачивание, отмена и достижение лимита длительности не дают такого согласия. Для дописывания старого нерасшифрованного фрагмента остаётся ручной запрос.
-- При ошибке звук остаётся на устройстве. Возврат сети сам ничего не отправляет. Остановка запроса не отзывает уже переданные байты. Удаление или замена ключа сбрасывает автоматическое разрешение.
-- «Обсудить текст в OpenAI» и «Текст и контекст в OpenAI» относятся к отдельному запросу. Сверьте состав по строке «К запросу» или «Без контекста». «Только запрос» убирает прошлые сообщения и подсказки. Ответы и файлы считаются данными. Ссылки из ответа автоматически не открываются.
+You can save a meal without numbers. The total for a day includes only confirmed portions and counts known values separately from missing ones. Ranges sum their lower and upper bounds separately. A total describes the entries and does not set a target. The export stores `nutrition.kcal`, `protein`, `fat` and `carbs` as ranges per full portion, with `portionPercent` for the amount.
 
-«Озвучить» использует выбранный в Android синтезатор речи. Доступность языка и способ обработки зависят от сервиса. Если в облачном ответе есть одна заметка для дневника, «В ожидание без срока» создаёт задачу со ссылкой на одно исходное сообщение. Голосовым источником служат слова расшифровки. Вложения, остальные реплики и аудио вместе с ними не переносятся. Для заметки с оригиналами используйте [«После визита»](CARE.md).
+A barcode or QR code can identify a previously saved meal. The first time, give the item a name or use its label. Later scans compare a digest on the phone. Tiho does not follow links or look up a product online. Check for recipe changes. Repeating a meal adds a new dated entry.
 
-## Что учитывает помощник
+With a food priority, a visible food section, suggestions enabled and a suitable recent meal, Today can offer a repeat. Review the evidence, change the plan or skip it. Changing your plans can pause meal ideas. Nothing is added without a tap.
 
-- В «Настройки → Диалог и память» выберите приоритет или оставьте его пустым. Можно исключить раздел «Сегодня» или выключить «Ответы по разделам „Сегодня“». Эти переключатели ограничивают местные ответы. Они не разрешают передачу данных.
-- Напишите «Запомни, что мне удобны короткие списки» и нажмите «Запомнить». Подсказки можно исправить или удалить в «Памяти». На телефоне хранится до 20 подсказок, около 3000 знаков суммарно. Предложение модели сохраняется только по вашему выбору.
-- «Предлагать знакомые блюда» выключено по умолчанию. Для подсказки нужны приоритет «Питание», видимый раздел еды, сохранённое блюдо и подходящая подсказка о готовке. Видна причина предложения. Скажите «Планы изменились», чтобы приостановить его в этом сеансе. Для постоянного изменения отключите предложения или измените память.
-- «Учитывать в запросах к OpenAI» отдельно разрешает использовать подсказки в беседе. По умолчанию это выключено. Сброс ключа отключает выбор. Вложения добавляйте через «Прикрепить данные». Календарь и файлы бланков там недоступны. При продолжении облачной беседы проверяйте последние сообщения, в них могут повторяться ранее обсуждавшиеся факты. После локальной реплики история автоматически в облачный запрос не добавляется.
-- «Новая беседа» открывает пустой диалог. В «Беседах» можно вернуться к архиву, удалить его или отключить историю. Текущие незавершённые черновики сохраняются отдельно. Удаление подсказки не меняет старые ответы. В экспорте дневника нет ключа, личных подсказок, бесед и неотправленных черновиков. Есть записи и вложения, которые вы сохранили в дневнике.
+## Optional OpenAI use
 
-## Еда
+Bring your own API key through **Settings → Connect AI**. API use is paid through that project. Verification tries the models endpoint. For a restricted key a 403 can trigger a small “Reply OK” probe with a 128-token output limit. It sends no journal entries. Failure does not replace a working key. Android Keystore protects the key using AES-GCM. Removing the local key does not revoke it at the provider.
 
-На экране «Сегодня» нажмите «Фото еды» и сделайте снимок. Он сразу появляется в дневнике. Если подключён OpenAI, при первом снимке можно выбрать «Всегда». Тогда и камера, и выбор фото из галереи будут сразу запускать оценку порции и КБЖУ. При этом кнопка на главном экране меняется на «Фото · AI». Отключить этот режим можно в настройках помощника. Это разрешение не распространяется на документы.
+| Choice | What can leave the phone |
+| --- | --- |
+| Connect a new key | The verification request. For a fresh configuration this also enables [automatic scan reading](LABS.md#scan-settings) on eligible **new** documents. Change or disable it in Document review. Existing document preferences take precedence. |
+| Transcribe now or Transcribe on Stop | Only the new audio, using `gpt-transcribe` and the app language. |
+| Switch on OpenAI beside a general question ending in `?` | The question and, only if separately included, saved preferences. The switch remembers the choice. It does not automatically add prior messages, files, readings or calendar entries. An ordinary question with the switch off stays local. |
+| Choose context for OpenAI | Review the listed parts of the conversation or summary before approving. Including a summary can reveal selected health information. |
+| Review a scan, meal or appointment photo | The selected images or page renderings and any explicitly supplied description. Identifiers visible in a photo can be legible to the provider. |
 
-Без ключа снимок остаётся в ленте. Его можно описать вручную или позже открыть и запросить оценку. До подтверждения это только фото, в сумме за день оно не участвует. Сохранение оценки дополняет исходную запись с тем же фото.
+The [client](../app/src/main/java/app/tiho/health/Cloud.kt) uses `gpt-6.1-terra` for meals (1,600 output tokens), `gpt-6.2-sol` for conversation (2,400), and `gpt-6.3-astra` for a scanned page (6,000) or visit task (1,200). These are upper bounds per response. The Responses requests set `store: false`. Access and billing depend on the project. Stopping a request prevents further use of a late answer but cannot reverse a charge for data already sent. A provider answer cannot schedule an alarm or change a clinical record by itself.
 
-Откройте «Мои блюда» вверху экрана «Сегодня». Здесь можно продиктовать состав и количество, ввести описание с клавиатуры, выбрать готовый снимок или сохранить блюдо без AI. Для добавления знакомого блюда нажмите на название в списке «Повторить сегодня». У повторной записи будет своя дата, изменения не затронут оригинал.
-
-**Порция.** Оценка по изображению приблизительная. Сравните массу и значения с упаковкой. Числа относятся к исходной порции, указанной в описании. Выберите ¼, ½, целую порцию или две. Пересчёт выполняется на телефоне и не требует нового запроса. Кнопка «Исправить значения» открывает необязательные поля для одной полной порции. Подойдёт число или диапазон, например 12,5 или 180–220. При необходимости можно убрать все числа и сохранить только запись.
-
-**За день.** Итог включает только сохранённые порции за выбранную дату. Нули учитываются, отсутствующие значения пропускаются. Если число наблюдений различается, у показателя указано, для скольких блюд оно известно. Границы диапазонов складываются отдельно. Значения округляются только для вывода. Итог не показывает, сколько человеку нужно съесть. «Записи за 7 дней» открывают исходные блюда, порции и снимки.
-
-**Код с упаковки.** При первом сканировании укажите, что это за блюдо, или добавьте фото этикетки. Сохраните блюдо. При следующем сканировании можно повторить его в одно нажатие. Работает и с изображением кода через «Описать блюдо → Код с фото». Тихо сравнивает SHA-256 локально, не открывает ссылки и не ищет продукты в интернете. Код не меняет ранее записанный состав при изменении рецептуры.
-
-В экспорте поля `nutrition.kcal`, `protein`, `fat` и `carbs` содержат нижнюю и верхнюю границы на полную порцию, `portionPercent` задаёт долю. У источника значения `manual`, `label`, `estimate` или `adjusted`. Старые свободные заметки не пересчитываются автоматически. Признак `photoOnly` отличает необработанный снимок от подтверждённого блюда.
-
-## Стоимость и данные
-
-Сервис оплачивается по тарифу вашего проекта. В приложении нет встроенного ключа. Для еды используется GPT-6.1 Terra, для дневника и диалога GPT-6.2 Sol, для распознавания анализов и вопросов по показателю GPT-6.3 Astra. Расшифровка выполняется через gpt-transcribe. Для Responses запрошены store=false и низкий уровень рассуждения. Лимиты ответа составляют 1600 токенов для еды, 2400 для дневника, 6000 на страницу бланка и 1200 для вопросов по показателю. Многостраничный PDF требует запроса на каждую страницу. Для текстового запроса действует предел в 24 000 знаков, для отдельного изображения — 8 МиБ, для записи — менее 25 МБ. Обработка останавливается при ответе свыше 1 048 576 знаков. Тайм-аут подключения — 20 секунд, чтения — 90 секунд. Неполный ответ не применяется. Платного переключения на запасную модель нет.
-
-[Тарифы](https://developers.openai.com/api/docs/pricing/) · [Обработка данных](https://developers.openai.com/api/docs/guides/your-data/) · [Анализы](LABS.md)
-
-## Наблюдения
-
-«Сегодня» показывает один шаг. Сначала учитываются близкая встреча или напоминание, затем визит на неделе, встреча без итога и дальнейшие дела. Ожидание без срока выделено отдельно. Несколько результатов одного документа объединены. Для старого бланка дата измерения и дата появления в приложении могут различаться. В «Ленте» можно искать по всем сохранённым записям.
-
-«Динамика и закономерности» открывает сводки за 7, 30 и 90 календарных дней, включая сегодня. Среднее вычисляется по дням, в которые есть данные. Для сна и шагов берём наибольшее значение за день, приоритет ручным данным и пользовательским правкам. Это длительность сессии сна, а не сумма всех отрезков. Самооценки за день усредняются. Эти правила действуют и для предварительного просмотра сводки, которую вы можете отправить в OpenAI.
-
-На графике пропуск оставляет серую полосу без цветного значения. Зарегистрированный ноль показан точкой. Каждый показатель имеет свой масштаб. Нажмите на него, чтобы увидеть значения и источники по дням. Предыдущее среднее показывается, только когда в каждом из двух интервалов есть от трёх дней с наблюдениями.
-
-В «Личных закономерностях» сравниваются дневные самооценки с длительностью сна и числом шагов за тот же день. В каждой паре оставляем дни, где есть обе записи, сортируем по сну или шагам и делим на две близкие по численности группы. Одинаковые отображаемые значения остаются в одной группе. Для сравнения нужно минимум три дня в каждой. Это условие показа, а не проверка статистической значимости. Можно посмотреть все исходные дни в каждой паре. Различия не означают причинной связи или медицинской рекомендации.
-
-Можно запустить короткую практику и отметить ощущения. По желанию включите местное утреннее напоминание. Android может задержать его. Оно открывает сводку по нажатию и не отправляет данные на сервер.
+[Source controls](SOURCES.md) · [Current checks](JOURNEYS.md) · [Private reporting](../SECURITY.md)

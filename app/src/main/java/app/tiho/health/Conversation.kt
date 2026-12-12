@@ -24,8 +24,22 @@ internal class Conversation(private val a: MainActivity, private val prefs: Shar
 
     fun read(food: Boolean, name: String) = prefs.getString(key(food, name), "").orEmpty()
 
-    fun draft(food: Boolean, value: String) =
-        prefs.edit().putString(key(food, "draft"), value).apply()
+    fun draft(food: Boolean, value: String) {
+        val edit = prefs.edit().putString(key(food, "draft"), value)
+        if (!food && read(false, "draft") != value) edit.remove("draftToken")
+        edit.apply()
+    }
+
+    // Store the id before the file commit. A restart after committing reuses that exact id.
+    fun sendingToken(): String = prefs.getString("draftToken", null) ?: java.util.UUID.randomUUID().toString().also {
+        check(prefs.edit().putString("draftToken", it).commit())
+    }
+
+    fun committed() {
+        prefs.edit().remove("draftToken").remove("chat.draft").remove("chat.transcribed")
+            .remove("chat.transcribed.skip").remove("documentContext").remove("chat.answer")
+            .putBoolean("chat.withHistory", false).apply()
+    }
 
     fun audio(food: Boolean) = File(a.filesDir, if (food) "food-voice.m4a" else "voice-draft.m4a")
 
@@ -45,23 +59,6 @@ internal class Conversation(private val a: MainActivity, private val prefs: Shar
             .remove(key(false, "sourceMessage"))
             .putString(key(false, "thread"), text)
             .apply()
-    }
-
-    /** Explicit local messages share the visible conversation, never the default upload scope. */
-    fun addLocalTurn(message: String, reply: String): Boolean {
-        if (!prefs.getBoolean("keepChats", true)) return false
-        val conversation =
-            listOf(read(false, "thread"), "Вы · $message", "Тихо · $reply")
-                .filter { it.isNotBlank() }
-                .joinToString("\n")
-                .takeLast(6000)
-        prefs.edit {
-            putString("chat.thread", conversation)
-            putBoolean("chat.withHistory", false)
-            remove("chat.sourceMessage")
-            remove("chat.answer")
-        }
-        return true
     }
 
     fun rememberTurn(
@@ -91,7 +88,7 @@ internal class Conversation(private val a: MainActivity, private val prefs: Shar
                 }
                 .orEmpty()
         val text =
-            listOf(previous, "Вы · " + query.ifBlank { "Фото блюда" }, "Тихо · $reply", notes)
+            listOf(previous, a.getString(R.string.ui_you) + query.ifBlank { a.getString(R.string.ui_meal_photo) }, a.getString(R.string.ui_tiho_1_s_2, reply), notes)
                 .filter { it.isNotBlank() }
                 .joinToString("\n")
                 .takeLast(6000)
@@ -107,7 +104,7 @@ internal class Conversation(private val a: MainActivity, private val prefs: Shar
     }
 }
 
-internal enum class LocalSkill(val label: String, val phrases: Set<String>) {
+internal enum class LocalSkill(private val ru: String, val phrases: Set<String>) {
     WEEK(
         "Моя неделя",
         setOf(
@@ -175,11 +172,30 @@ internal enum class LocalSkill(val label: String, val phrases: Set<String>) {
         ),
     );
 
+    val label get() = localText(ru,when(this) {
+        WEEK -> "My week"
+        HISTORY -> "Care history"
+        LABS -> "My documents"
+        VISIT -> "Prepare for my visit"
+        PAUSE -> "A quiet pause"
+        FOOD -> "My meals"
+        MEMORY -> "What do you remember?"
+    })
+
     companion object {
         fun match(text: String): LocalSkill? {
             val clean =
                 text.trim().lowercase().trimEnd('.', '?', '!').replace(Regex("""\s+"""), " ")
-            return entries.firstOrNull { clean in it.phrases }
+            return when(clean) {
+                "my week","show my week" -> WEEK
+                "my health history","care history" -> HISTORY
+                "my documents","my test results","show documents" -> LABS
+                "prepare for my visit","visit brief" -> VISIT
+                "a quiet pause","meditation","take a break" -> PAUSE
+                "my meals","show my meals" -> FOOD
+                "memory","what do you remember","what do you remember about me" -> MEMORY
+                else -> entries.firstOrNull { clean in it.phrases }
+            }
         }
 
         private const val ARCHIVE = """в\s+(?:моих\s+)?(?:анализах|документах|бланках|pdf|пдф)"""
@@ -190,6 +206,8 @@ internal enum class LocalSkill(val label: String, val phrases: Set<String>) {
 
         fun documentQuery(text: String): String? {
             if (text.length > 400) return null
+            Regex("""(?i)^(?:find|search for|show) (.+?) in (?:my )?(?:documents|files|pdfs)[?.!]*$""")
+                .matchEntire(text.trim())?.let { return it.groupValues[1].trim() }
             val match =
                 documentRequest.matchEntire(text.trim().trimEnd('.', '?', '!')) ?: return null
             return match.groupValues
@@ -203,7 +221,7 @@ internal enum class LocalSkill(val label: String, val phrases: Set<String>) {
 
         private val command =
             Regex(
-                """(?isu)^\s*запомни(?:\s*,?\s*пожалуйста)?(?:\s*[,.:—-]\s*|\s+)(?:что\s+)?(.{2,})$"""
+                """(?isu)^\s*(?:запомни(?:\s*,?\s*пожалуйста)?|remember(?:\s+that)?)(?:\s*[,.:—-]\s*|\s+)(?:что\s+)?(.{2,})$"""
             )
 
         fun memoryText(text: String) =

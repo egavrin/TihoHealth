@@ -5,19 +5,32 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.json.JSONObject
 
-internal enum class Metric(val key: String, val title: String, val unit: String) {
+internal enum class Metric(val key: String, private val russianTitle: String, private val russianUnit: String) {
     SLEEP("sleep", "Сон", "ч"),
     STEPS("steps", "Шаги", "шагов"),
     MOOD("mood", "Самочувствие", "/ 5"),
     ENERGY("energy", "Энергия", "/ 5"),
     STRESS("stress", "Напряжение", "/ 5");
 
+    val title get() = localText(russianTitle, when(this) {
+        SLEEP -> "Sleep"
+        STEPS -> "Steps"
+        MOOD -> "Well-being"
+        ENERGY -> "Energy"
+        STRESS -> "Stress"
+    })
+    val unit get() = localText(russianUnit,when(this) {
+        SLEEP -> "h"
+        STEPS -> "steps"
+        else -> "/ 5"
+    })
+
     val score
         get() = unit == "/ 5"
 
     fun display(value: Double): String =
         if (this == STEPS) String.format(Locale.ROOT, "%.0f", value)
-        else String.format(Locale.forLanguageTag("ru"), "%.1f", value).removeSuffix(",0")
+        else String.format(Locale.getDefault(), "%.1f", value).removeSuffix(",0").removeSuffix(".0")
 
     fun withUnit(value: Double) = "${display(value)} $unit"
 }
@@ -41,21 +54,21 @@ internal class Series(
     fun previousAverage() = previous.values.map { it.value }.average()
 
     fun line(): String {
-        if (current.isEmpty()) return "${metric.title} · нет данных"
+        if (current.isEmpty()) return localText("${metric.title} · нет данных", "${metric.title} · no data")
         val comparison =
             when {
-                enough -> "раньше ${metric.readable(previousAverage())} за ${previous.size} дн."
-                previous.isEmpty() -> "ранее нет данных"
-                else -> "мало данных для сравнения"
+                enough -> localText("раньше ${metric.readable(previousAverage())} за ${previous.size} дн.", "previously ${metric.readable(previousAverage())} over ${previous.size} days")
+                previous.isEmpty() -> localText("ранее нет данных", "no earlier data")
+                else -> localText("мало данных для сравнения", "too few entries to compare")
             }
-        return "${metric.title} · ${metric.readable(average())}\n${current.size} из $days дн. · $comparison"
+        return localText("${metric.title} · ${metric.readable(average())}\n${current.size} из $days дн. · $comparison", "${metric.title} · ${metric.readable(average())}\n${current.size} of $days days · $comparison")
     }
 
     fun caption() =
         when {
-            current.isEmpty() -> "Нет отметок"
-            enough -> "Было ${metric.readable(previousAverage())} · ${previous.size}/$days дн."
-            else -> "Сравнения пока нет"
+            current.isEmpty() -> localText("Нет отметок", "No entries")
+            enough -> localText("Было ${metric.readable(previousAverage())} · ${previous.size}/$days дн.", "Previously ${metric.readable(previousAverage())} · ${previous.size}/$days days")
+            else -> localText("Сравнения пока нет", "No comparison yet")
         }
 }
 
@@ -69,7 +82,7 @@ internal data class Pairing(
         get() = split in 3..(dates.size - 3)
 
     val label
-        get() = input.metric.title + " и " + rating.metric.title.lowercase()
+        get() = input.metric.title + localText(" и ", " and ") + rating.metric.title.lowercase()
 
     fun group(high: Boolean): String {
         val group = if (high) dates.drop(split) else dates.take(split)
@@ -80,7 +93,7 @@ internal data class Pairing(
             if (min == max) input.metric.display(min)
             else input.metric.display(min) + "–" + input.metric.display(max)
         val mean = group.map { rating.current.getValue(it).value }.average()
-        return "$range $unit  ·  ${rating.metric.withUnit(mean)}  ·  ${group.size} дн."
+        return localText("$range $unit  ·  ${rating.metric.withUnit(mean)}  ·  ${group.size} дн.", "$range $unit  ·  ${rating.metric.withUnit(mean)}  ·  ${group.size} days")
     }
 }
 
@@ -121,7 +134,7 @@ internal class DaySeries(
                         if (metric.score) source else listOf(source.maxBy { it.optDouble("value") })
                     val value = picked.map { it.optDouble("value") }.average()
                     val names =
-                        picked.map { it.optString("source").ifBlank { "Ручная запись" } }.distinct()
+                        picked.map { it.optString("source").ifBlank { localText("Ручная запись", "Manual entry") } }.distinct()
                     Reading(value, names.joinToString(" / "), picked.map { it.getString("id") })
                 }
             Series(metric, samples, days, today)
@@ -140,9 +153,9 @@ internal class DaySeries(
                 .map { it.optString("date") }
                 .filter { it in from.toString()..today.toString() }
                 .distinct()
-        if (active.isNotEmpty()) lines.add("Дней с занятиями · ${active.size}")
+        if (active.isNotEmpty()) lines.add(localText("Дней с занятиями · ${active.size}", "Days with activity · ${active.size}"))
         return lines.joinToString("\n\n").ifBlank {
-            "За этот период нет отметок. Пропущенные дни не считаем нулевыми."
+            localText("За этот период нет отметок. Пропущенные дни не считаем нулевыми.", "No entries in this period. Missing days never count as zero.")
         }
     }
 
@@ -172,7 +185,7 @@ internal class DaySeries(
 
     fun period(): String {
         val pattern = if (from.year != today.year) "d MMM yyyy" else "d MMM"
-        val fmt = DateTimeFormatter.ofPattern(pattern, Locale.forLanguageTag("ru"))
+        val fmt = DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
         return from.format(fmt) + " – " + today.format(fmt)
     }
 }

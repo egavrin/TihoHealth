@@ -54,7 +54,7 @@ internal class VoiceDraft(private val a: MainActivity, scope: String = "dialog")
         target = clip
         action = mode
         val timeLeft = if (mode == Take.APPEND) MAX_MS - duration(clip) else MAX_MS
-        require(timeLeft > 1500) { "Сначала сохраните запись. В одном черновике до 10 минут." }
+        require(timeLeft > 1500) { a.getString(R.string.ui_save_the_recording_first_a_draft) }
         segment.delete()
         val r = MediaRecorder(a)
         try {
@@ -97,7 +97,7 @@ internal class VoiceDraft(private val a: MainActivity, scope: String = "dialog")
                 (!ok && SystemClock.elapsedRealtime() - startedAt < 1000) ||
                     duration(segment) < 150L
             ) {
-                a.toast("Слишком короткая запись. Попробуйте ещё раз.")
+                a.toast(a.getString(R.string.ui_recording_too_short_try_again))
                 return false
             }
             val complete =
@@ -110,8 +110,8 @@ internal class VoiceDraft(private val a: MainActivity, scope: String = "dialog")
             return true
         } catch (_: Exception) {
             a.toast(
-                if (target.exists()) "Не удалось дополнить запись. Оригинал сохранён."
-                else "Запись не сохранилась. Попробуйте ещё раз."
+                if (target.exists()) a.getString(R.string.ui_could_not_append_audio_the_original)
+                else a.getString(R.string.ui_could_not_save_the_recording_try)
             )
             return false
         } finally {

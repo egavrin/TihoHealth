@@ -17,7 +17,7 @@ internal class PagePicture(context: Context) : ImageView(context) {
     private var tapY = 0f
 
     init {
-        contentDescription = "Оригинал. Нажмите, чтобы изменить масштаб."
+        contentDescription = context.getString(R.string.ui_original_tap_to_change_zoom)
         isClickable = true
         adjustViewBounds = true
         scaleType = ScaleType.FIT_CENTER

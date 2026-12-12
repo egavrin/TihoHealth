@@ -6,14 +6,26 @@ import androidx.core.content.edit
 import java.time.LocalDate
 import org.json.JSONObject
 
-internal enum class Priority(val label: String, val metric: Metric?) {
+internal enum class Priority(private val ru: String, val metric: Metric?) {
     OPEN("Без приоритета", null),
     SLEEP("Сон", Metric.SLEEP),
     WALK("Движение", Metric.STEPS),
     ENERGY("Энергия", Metric.ENERGY),
     MOOD("Самочувствие", Metric.MOOD),
     FOOD("Питание", null),
-    CARE("Встречи и результаты", null),
+    LUNCH("Готовить обеды · идеи из моих блюд",null),
+    CARE("Встречи и результаты", null);
+
+    val label get() = localText(ru, when(this) {
+        OPEN -> "No priority"
+        SLEEP -> "Sleep"
+        WALK -> "Movement"
+        ENERGY -> "Energy"
+        MOOD -> "Well-being"
+        FOOD -> "Food"
+        LUNCH -> "Plan lunches from my meals"
+        CARE -> "Visits and results"
+    })
 }
 
 /** Local choices never change which facts the provider receives. */
@@ -30,39 +42,42 @@ internal class Focus(private val a: MainActivity) {
     val scope
         get() = prefs.getBoolean("localRecords", true)
 
-    var paused = false
-        private set
+    val paused get()=prefs.getBoolean("mealPaused",false)
 
     fun pauseForNow() {
-        paused = true
+        prefs.edit { putBoolean("mealPaused",true) }
+    }
+
+    fun undoPause() {
+        prefs.edit { remove("mealPaused") }
     }
 
     fun setSuggestions(on: Boolean) {
-        paused = false
-        prefs.edit { putBoolean("suggestRepeat", on) }
+        prefs.edit { putBoolean("suggestRepeat", on); putBoolean("mealPaused",false) }
     }
 
     data class Repeat(val food: JSONObject, val why: String)
 
     fun repeatFrom(records: List<JSONObject>, memory: PersonalMemory): Repeat? {
-        if (!suggest || !scope || selected != Priority.FOOD || !a.enabled("food") || paused)
+        if (!suggest || !scope || selected !in setOf(Priority.FOOD,Priority.LUNCH) || !a.enabled("food") || paused)
             return null
         val meal =
             records
                 .asReversed()
                 .filter {
                     it.optString("kind") == "meal" &&
-                        it.optString("date") <= LocalDate.now().toString() &&
+                        it.optString("date") in LocalDate.now().minusDays(30).toString()..LocalDate.now().toString() &&
+                        it.optString("title").isNotBlank() &&
                         !MealNutrition.unreviewed(it)
                 }
                 .maxByOrNull { it.optString("date") } ?: return null
         val hint =
             memory.localHints().lastOrNull {
                 val line = it.lowercase()
-                "порци" in line || "готов" in line || "завтрак" in line
-            } ?: return null
+                listOf("порци","готов","завтрак","prep","cook","portion","breakfast").any { it in line }
+            } ?: if(selected==Priority.LUNCH) a.words("Блюдо уже есть в дневнике.","This meal is in your journal.") else return null
         if (
-            Regex("""(?iu)\b(?:не\b|никогда|хватит|перестал|больше не|отмен)""")
+            Regex("""(?iu)\b(?:не\b|никогда|хватит|перестал|больше не|отмен|never|no longer|not|don't|skip)""")
                 .containsMatchIn(hint)
         )
             return null
@@ -71,23 +86,24 @@ internal class Focus(private val a: MainActivity) {
 
     fun pick(changed: () -> Unit) {
         AlertDialog.Builder(a)
-            .setTitle("Что сейчас важнее?")
+            .setTitle(a.getString(R.string.ui_what_matters_now))
             .setSingleChoiceItems(
                 Priority.entries.map { it.label }.toTypedArray(),
                 selected.ordinal,
             ) { dialog, index ->
                 prefs.edit { putString("priority", Priority.entries[index].name) }
+                if (Priority.entries[index]==Priority.LUNCH) setSuggestions(true)
                 dialog.dismiss()
                 changed()
             }
-            .setNegativeButton("Отмена", null)
+            .setNegativeButton(a.getString(R.string.ui_cancel), null)
             .show()
     }
 
     fun settings(parent: LinearLayout, reload: () -> Unit) =
         with(a) {
             parent.addView(
-                action("Сейчас · " + selected.label, R.drawable.ic_pulse) { pick(reload) }
+                action(a.getString(R.string.ui_current) + selected.label, R.drawable.ic_pulse) { pick(reload) }
             )
             fun toggle(name: String, on: Boolean, change: (Boolean) -> Unit) {
                 parent.addView(
@@ -102,20 +118,20 @@ internal class Focus(private val a: MainActivity) {
                     }
                 )
             }
-            toggle("Ответы по разделам «Сегодня»", scope) {
+            toggle(a.getString(R.string.ui_use_today_entries_for_answers), scope) {
                 prefs.edit { putBoolean("localRecords", it) }
             }
             parent.addView(
                 text(
-                    "Только на телефоне, когда вы спрашиваете. Скрытые разделы пропускаем.",
+                    a.getString(R.string.ui_on_your_device_only_when_you),
                     14f,
                     Paper.muted,
                 )
             )
-            toggle("Предлагать знакомые блюда", suggest) { setSuggestions(it) }
+            toggle(a.getString(R.string.ui_suggest_familiar_meals), suggest && !paused) { setSuggestions(it) }
             parent.addView(
                 text(
-                    "На «Сегодня» и в диалоге, когда выбрано питание. Учитываем блюда и ваши подсказки о готовке.",
+                    words("Для цели об обедах или питании. Можно изменить цель в любой момент.","For lunch planning or a food priority. Change your goal at any time."),
                     14f,
                     Paper.muted,
                 )
@@ -133,7 +149,6 @@ internal class Focus(private val a: MainActivity) {
 internal class LocalReply(
     private val a: MainActivity,
     private val focus: Focus,
-    private val memory: PersonalMemory,
 ) {
     private val lines = mutableListOf<String>()
     val summary
@@ -163,7 +178,7 @@ internal class LocalReply(
                 !focus.scope ||
                     (metric != null && !enabled(if (metric.score) "mind" else "movement"))
             ) {
-                say("Записи не использованы. Это можно изменить в настройках.")
+                say(a.getString(R.string.ui_your_entries_were_not_used_you))
                 return@with
             }
             if (lastOnly) {
@@ -171,19 +186,19 @@ internal class LocalReply(
                 val date = sleep.last
                 if (date == null) {
                     say(
-                        "Пока нет ни одной записи о длительности сна. Не могу сказать, когда вы выспались."
+                        a.getString(R.string.ui_there_is_no_sleep_duration_here)
                     )
-                    context.addView(action("Отметить сон", R.drawable.ic_sleep) { editor("sleep") })
+                    context.addView(action(a.getString(R.string.ui_log_sleep), R.drawable.ic_sleep) { editor("sleep") })
                     return@with
                 }
                 val r = sleep.samples.getValue(date)
                 say(
-                    "Последняя запись · ${dateLabel(date.toString())}, ${Metric.SLEEP.readable(r.value)}. По часам не определить, выспались ли вы."
+                    a.getString(R.string.ui_latest_record_1_s_2_s, dateLabel(date.toString()),Metric.SLEEP.readable(r.value))
                 )
                 val source = d.records.find { it.optString("id") in r.ids }
                 if (source != null)
                     context.addView(
-                        action("${dateLabel(date.toString())} · ${r.source}", R.drawable.ic_book) {
+                        action("${dateLabel(date.toString())} · ${a.sourceLabel(r.source)}", R.drawable.ic_book) {
                             detail(source)
                         }
                     )
@@ -192,18 +207,18 @@ internal class LocalReply(
                 if (!lastOnly) {
                     if (metric != null)
                         say(
-                            "За неделю нет отметок по теме «${metric.title}». Сравнивать пока нечего."
+                            a.getString(R.string.ui_no_readings_for_1_s_this, metric.title)
                         )
                     else if (d.changed.isNotEmpty()) {
-                        say("За неделю есть записи, а числовых отметок для сравнения пока нет.")
-                        d.changed.take(2).forEach { r ->
+                        say(a.getString(R.string.ui_there_are_entries_this_week_but))
+                        d.recentGroups.keys.take(2).forEach { r ->
                             context.addView(
                                 action("${dateLabel(d.changedDay(r))} · ${r.optString("title")}") {
                                     detail(r)
                                 }
                             )
                         }
-                    } else say("За неделю нет отметок. Пропущенные дни не считаю нулевыми.")
+                    } else say(a.getString(R.string.ui_no_readings_this_week_missing_days))
                 }
                 return@with
             }
@@ -215,19 +230,19 @@ internal class LocalReply(
                 val max = m.readable(values.max())
                 val lead =
                     when {
-                        series.enough -> "${m.title} · в среднем ${m.readable(series.average())}."
+                        series.enough -> a.getString(R.string.ui_1_s_average_2_s, m.title,m.readable(series.average()))
                         values.size == 1 ->
-                            "${m.title} · пока одна отметка. По ней нельзя судить о неделе."
-                        min == max -> "Во все отмеченные дни ${m.title.lowercase()} — $max."
-                        m == Metric.SLEEP -> "По записям сон длился от $min до $max."
-                        else -> "${m.title} · от $min до $max."
+                            a.getString(R.string.ui_1_s_just_one_reading_so, m.title)
+                        min == max -> a.getString(R.string.ui_1_s_was_2_s_on, m.title.lowercase(),max)
+                        m == Metric.SLEEP -> a.getString(R.string.ui_recorded_sleep_ranged_from_1_s, min,max)
+                        else -> a.getString(R.string.ui_1_s_between_2_s_and, m.title,min,max)
                     }
                 val comparison =
                     when {
                         series.enough ->
-                            " За предыдущую неделю — ${m.readable(series.previousAverage())} (${series.previous.size} из 7)."
+                            a.getString(R.string.ui_last_week_averaged_1_s_2, m.readable(series.previousAverage()),series.previous.size)
                         values.size == 1 -> ""
-                        else -> " Для сравнения с прошлой неделей пока мало данных."
+                        else -> a.getString(R.string.ui_too_little_data_to_compare_with)
                     }
                 say(lead + comparison)
                 val visit = d.next
@@ -235,7 +250,7 @@ internal class LocalReply(
                     val next = column()
                     followUp = next
                     rule(next, 15, 8)
-                    next.addView(eyebrow("К визиту"))
+                    next.addView(eyebrow(a.getString(R.string.ui_for_your_visit)))
                     next.addView(
                         action(
                             recordedDate(visit) + " · " + visit.optString("title"),
@@ -245,7 +260,7 @@ internal class LocalReply(
                         }
                     )
                     next.addView(
-                        button("Собрать вопросы", true) { history.brief(visit, visibleOnly = true) }
+                        button(a.getString(R.string.ui_gather_questions), true) { history.brief(visit, visibleOnly = true) }
                     )
                 }
             }
@@ -254,20 +269,20 @@ internal class LocalReply(
             if (missing > 0)
                 context.addView(
                     text(
-                        "Нет данных за $missing " +
+                        a.getString(R.string.ui_no_data_for_1_s, missing) +
                             if (series.metric == Metric.SLEEP)
-                                countWord(missing, "ночь", "ночи", "ночей")
-                            else countWord(missing, "день", "дня", "дней"),
+                                countWord(missing, a.getString(R.string.ui_night), a.getString(R.string.ui_nights), a.getString(R.string.ui_nights_2))
+                            else countWord(missing, a.getString(R.string.ui_day), a.getString(R.string.ui_days), a.getString(R.string.ui_days_2)),
                         14f,
                         Paper.muted,
                     )
                 )
             context.addView(
-                action("Открыть записи", R.drawable.ic_book) { Insights.openMetric(a, series) }
+                action(a.getString(R.string.ui_open_entries), R.drawable.ic_book) { Insights.openMetric(a, series) }
             )
             if (!lastOnly)
                 context.addView(
-                    action("Сравнить периоды") { Insights.show(a, 7, visibleOnly = true) }
+                    action(a.getString(R.string.ui_compare_periods)) { Insights.show(a, 7, visibleOnly = true) }
                 )
         }
 
@@ -278,11 +293,21 @@ internal class LocalReply(
             val waiting = d.waiting.firstOrNull()
             if (!focus.scope) {
                 answer.addView(
-                    replyLine("Ответы по записям выключены. Можем просто обсудить планы.", 18f)
+                    replyLine(a.getString(R.string.ui_answers_from_records_are_off_we), 18f)
                 )
                 return@with
             }
+            val step = nextSteps.forDay(d)
             when {
+                step != null -> {
+                    val intro=when(step) {
+                        is NextStep.Brief -> words("Можно подготовиться к завтрашнему визиту.","You could prepare for tomorrow’s visit.")
+                        is NextStep.Lunch -> words("Можно заранее решить, что взять на обед.","You could decide what to take for lunch.")
+                        is NextStep.FollowUp -> words("По этой записи пока нет связанного напоминания.","There’s no reminder linked to this note yet.")
+                    }
+                    answer.addView(replyLine(intro,18f))
+                    nextSteps.render(context,step)
+                }
                 lead != null &&
                     (goal == Priority.CARE ||
                         VisitTime.day(lead) <= d.today.plusDays(1).toString() ||
@@ -291,20 +316,20 @@ internal class LocalReply(
                     val past = lead === d.past
                     val message =
                         when {
-                            task -> "Есть напоминание «${lead.optString("title")}»."
+                            task -> a.words("Есть напоминание «${lead.optString("title")}».", "You have a reminder for “${lead.optString("title")}”.")
                             past ->
-                                "У встречи пока нет итога. Можно добавить его, если это пригодится."
+                                a.getString(R.string.ui_there_are_no_notes_for_this)
                             else ->
-                                "Ближайшая встреча · ${recordedDate(lead)}. Можно заранее собрать вопросы."
+                                a.getString(R.string.ui_your_next_appointment_is_1_s, recordedDate(lead))
                         }
                     answer.addView(replyLine(message, 18f))
                     if (!task && !past)
                         answer.addView(
-                            button("Собрать вопросы", true) {
+                            button(a.getString(R.string.ui_gather_questions), true) {
                                 history.brief(lead, visibleOnly = true)
                             }
                         )
-                    context.addView(eyebrow(if (task) "Напоминание" else "Из встреч"))
+                    context.addView(eyebrow(if (task) a.getString(R.string.ui_reminder) else a.getString(R.string.ui_from_appointments)))
                     context.addView(
                         action(
                             lead.optString("title") + " · " + recordedDate(lead),
@@ -315,62 +340,38 @@ internal class LocalReply(
                     )
                 }
                 goal.metric != null -> {
-                    answer.addView(replyLine("Вы выбрали «${goal.label}».", 15f, Paper.muted))
+                    answer.addView(replyLine(a.getString(R.string.ui_your_priority_is_1_s, goal.label), 15f, Paper.muted))
                     showWeek(d, answer, context, false)
                 }
-                goal == Priority.FOOD -> {
-                    val idea = focus.repeatFrom(d.records, memory)
-                    if (idea != null) {
-                        val meal = idea.food
-                        answer.addView(
-                            replyLine(
-                                "Можно повторить знакомое блюдо «${meal.optString("title")}», если оно всё ещё подходит.",
-                                18f,
-                            )
-                        )
-                        context.addView(eyebrow("Из памяти"))
-                        context.addView(text(idea.why, 16f))
-                        context.addView(
-                            action("Открыть блюдо · " + recordedDate(meal), R.drawable.ic_diet) {
-                                detail(meal)
-                            }
-                        )
-                        context.addView(
-                            action("Планы изменились", arrow = false) {
-                                focus.pauseForNow()
-                                a.assistant.open()
-                            }
-                        )
-                    } else {
+                goal==Priority.FOOD || goal==Priority.LUNCH -> {
                         val copy =
                             when {
                                 !enabled("food") ->
-                                    "Вы скрыли раздел еды. Не использую записи из него."
+                                    a.getString(R.string.ui_you_hid_food_so_i_m)
                                 !focus.suggest ->
-                                    "Вы выбрали питание. Подсказки о повторе появятся только по вашему желанию."
+                                    a.getString(R.string.ui_food_is_your_current_priority_you)
                                 focus.paused ->
-                                    "Отложим прежние планы. В этом сеансе не буду предлагать знакомое блюдо."
+                                    a.getString(R.string.ui_let_s_set_the_old_plan)
                                 d.records.none { it.optString("kind") == "meal" } ->
-                                    "В дневнике пока нет сохранённых блюд. Можно добавить первое."
+                                    a.getString(R.string.ui_no_saved_meals_yet_add_one)
                                 else ->
-                                    "Можно выбрать блюдо из дневника или добавить в память, как вы любите готовить."
+                                    a.getString(R.string.ui_you_can_choose_a_meal_from)
                             }
                         answer.addView(replyLine(copy, 17f))
                         if (focus.suggest && focus.paused)
                             answer.addView(
-                                button("Отключить предложения блюд") {
+                                button(a.getString(R.string.ui_stop_suggesting_meals_2)) {
                                     focus.setSuggestions(false)
                                     assistant.open()
                                 }
                             )
                         if (enabled("food"))
-                            context.addView(action("Мои блюда", R.drawable.ic_diet) { meals() })
-                    }
+                            context.addView(action(a.getString(R.string.ui_my_meals), R.drawable.ic_diet) { meals() })
                 }
                 waiting != null -> {
                     answer.addView(
                         replyLine(
-                            "Пока ждёте ответ. У этого дела нет срока, его можно оставить как есть.",
+                            a.getString(R.string.ui_still_waiting_for_a_reply_there),
                             18f,
                         )
                     )
@@ -381,7 +382,7 @@ internal class LocalReply(
                 else ->
                     answer.addView(
                         replyLine(
-                            "Срочных дел по выбранным записям нет. Что хочется оставить на сегодня?",
+                            a.getString(R.string.ui_nothing_urgent_in_the_selected_entries),
                             18f,
                         )
                     )
@@ -398,7 +399,7 @@ internal class LocalReply(
             if (plan.tired)
                 answer.addView(
                     replyLine(
-                        "Похоже, день отнял много сил. Не обязательно разбираться со всем сразу.",
+                        a.getString(R.string.ui_that_sounds_tiring_you_don_t),
                         18f,
                     )
                 )
@@ -408,15 +409,15 @@ internal class LocalReply(
                     answer.addView(
                         replyLine(
                             if (focus.suggest)
-                                "В этом сеансе не буду предлагать знакомое блюдо. Что сейчас подходит лучше?"
+                                a.getString(R.string.ui_i_ll_pause_meal_suggestions_what)
                             else
-                                "Что теперь подходит лучше? Можно сменить приоритет или поправить подсказку в памяти.",
+                                a.getString(R.string.ui_what_suits_you_now_you_can),
                             18f,
                         )
                     )
                     if (focus.suggest)
                         answer.addView(
-                            button("Отключить предложения блюд") {
+                            button(a.getString(R.string.ui_stop_suggesting_meals_2)) {
                                 focus.setSuggestions(false)
                                 assistant.open()
                             }
@@ -425,16 +426,16 @@ internal class LocalReply(
                 plan.reflecting ->
                     answer.addView(
                         replyLine(
-                            if (plan.tired) "Что могло бы немного облегчить этот вечер?"
+                            if (plan.tired) a.getString(R.string.ui_what_might_make_this_evening_a)
                             else
-                                "Что из этого сейчас хочется обсудить? Можно просто рассказать ещё. Решать что-то сразу не обязательно.",
+                                a.getString(R.string.ui_what_would_you_like_to_talk),
                             18f,
                         )
                     )
                 plan.talkOnly ->
                     answer.addView(
                         replyLine(
-                            "Я слушаю. Что хочется рассказать? Ничего не добавлю в дневник или планы.",
+                            a.getString(R.string.ui_what_s_on_your_mind_i),
                             18f,
                         )
                     )

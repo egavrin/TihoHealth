@@ -8,6 +8,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.*
+import androidx.core.view.doOnDetach
+import androidx.core.view.doOnLayout
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import java.io.File
@@ -21,15 +23,15 @@ internal class PdfViewer(private val a: MainActivity, private val file: File) {
     private var job: Job? = null
     private val image = PagePicture(a)
     private val controls = a.row()
-    private val back = arrow("‹", "Предыдущая страница", -1)
-    private val next = arrow("›", "Следующая страница", 1)
+    private val back = arrow("‹", a.getString(R.string.ui_previous_page), -1)
+    private val next = arrow("›", a.getString(R.string.ui_next_page), 1)
     private val number =
         a.button("") { if (count > 1) jump() }
             .apply {
                 setPadding(a.dp(4), 0, a.dp(4), 0)
                 stateListAnimator = null
             }
-    private lateinit var dialog: AlertDialog
+    private lateinit var dialog: android.app.Dialog
     private val info = a.text("", 13f, Paper.muted).apply { gravity = Gravity.CENTER }
 
     private fun arrow(label: String, hint: String, delta: Int) =
@@ -60,12 +62,7 @@ internal class PdfViewer(private val a: MainActivity, private val file: File) {
             controls.addView(next, LinearLayout.LayoutParams(dp(50), dp(48)))
             controls.visibility = View.INVISIBLE
             panel.addView(controls)
-            dialog =
-                AlertDialog.Builder(a)
-                    .setTitle("Оригинал · PDF")
-                    .setView(panel)
-                    .setNegativeButton("Закрыть", null)
-                    .create()
+            dialog = reader(words("Оригинал · PDF","Original · PDF"),panel)
             dialog.setOnDismissListener {
                 job?.cancel()
                 image.setImageDrawable(null)
@@ -79,7 +76,7 @@ internal class PdfViewer(private val a: MainActivity, private val file: File) {
 
     private fun jump() {
         val form = a.column().apply { setPadding(a.dp(22), 0, a.dp(22), 0) }
-        val field = a.input(form, "Номер от 1 до $count", current.toString())
+        val field = a.input(form, a.getString(R.string.ui_enter_a_number_from_1_to, count), current.toString())
         field.inputType = InputType.TYPE_CLASS_NUMBER
         field.imeOptions = EditorInfo.IME_ACTION_GO
         field.isSingleLine = true
@@ -93,16 +90,16 @@ internal class PdfViewer(private val a: MainActivity, private val file: File) {
         field.doAfterTextChanged { errorText.visibility = View.GONE }
         val picker =
             AlertDialog.Builder(a)
-                .setTitle("Перейти к странице")
+                .setTitle(a.getString(R.string.ui_go_to_page))
                 .setView(form)
-                .setPositiveButton("Перейти", null)
-                .setNegativeButton("Отмена", null)
+                .setPositiveButton(a.getString(R.string.ui_go), null)
+                .setNegativeButton(a.getString(R.string.ui_cancel), null)
                 .show()
         val go = picker.getButton(AlertDialog.BUTTON_POSITIVE)
         go.setOnClickListener {
             val target = field.text.toString().toIntOrNull()
             if (target == null || target !in 1..count) {
-                errorText.text = "Введите число от 1 до $count"
+                errorText.text = a.getString(R.string.ui_enter_a_number_from_1_to_2, count)
                 errorText.visibility = View.VISIBLE
             } else {
                 picker.dismiss()
@@ -122,7 +119,7 @@ internal class PdfViewer(private val a: MainActivity, private val file: File) {
     private fun load(page: Int) {
         if (page == current || page < 1 || (count > 0 && page > count) || job?.isActive == true)
             return
-        info.text = "Открываем страницу…"
+        info.text = a.getString(R.string.ui_opening_page)
         job =
             a.lifecycleScope.launch {
                 var target: File? = null
@@ -132,7 +129,7 @@ internal class PdfViewer(private val a: MainActivity, private val file: File) {
                     val meta = PdfFiles.read(a, file, page - 1, jpeg)
                     val bitmap =
                         withContext(Dispatchers.Default) { BitmapFactory.decodeFile(jpeg.path) }
-                            ?: error("Страница не читается")
+                            ?: error(a.getString(R.string.ui_could_not_read_this_page))
                     if (!dialog.isShowing) {
                         bitmap.recycle()
                         return@launch
@@ -144,8 +141,8 @@ internal class PdfViewer(private val a: MainActivity, private val file: File) {
                     shown?.recycle()
                     shown = bitmap
                     info.text =
-                        if (count == 1) "Коснитесь страницы, чтобы увеличить."
-                        else "Листайте вбок. Нажмите номер для перехода."
+                        if (count == 1) a.getString(R.string.ui_tap_the_page_to_zoom)
+                        else a.getString(R.string.ui_swipe_sideways_tap_the_number_to)
                     number.text = a.getString(R.string.pdf_page, page, count)
                     number.isEnabled = count > 1
                     back.isEnabled = page > 1
@@ -158,8 +155,8 @@ internal class PdfViewer(private val a: MainActivity, private val file: File) {
                 } catch (_: Exception) {
                     info.text =
                         if (current == 0)
-                            "Не удалось открыть PDF. Проверьте файл или пароль. Оригинал сохранён."
-                        else "Не удалось прочитать страницу $page. Открыта страница $current."
+                            a.getString(R.string.ui_could_not_open_this_pdf_check)
+                        else a.getString(R.string.ui_could_not_open_page_1_s, page,current)
                     if (current == 0) image.visibility = View.GONE
                 } finally {
                     target?.delete()
@@ -167,3 +164,48 @@ internal class PdfViewer(private val a: MainActivity, private val file: File) {
             }
     }
 }
+
+/** Only the expanded source column lays this out. Reuse the viewer's isolated PDF reader. */
+internal fun MainActivity.pageThumbnail(file: File, page: Int, count: Int, enlarge: () -> Unit) =
+    ImageView(this).apply {
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+        adjustViewBounds = true
+        maxHeight = dp(392)
+        minimumHeight = dp(96)
+        setPadding(dp(6), dp(6), dp(6), dp(6))
+        background = surface(Paper.sand, 6, Paper.line)
+        doOnLayout {
+            val loading = lifecycleScope.launch {
+                var temp: File? = null
+                try {
+                    val target = File.createTempFile("page-", ".jpg", cacheDir)
+                    temp = target
+                    PdfFiles.read(this@pageThumbnail, file, page - 1, target)
+                    val preview = withContext(Dispatchers.IO) {
+                        BitmapFactory.decodeFile(
+                            target.path, BitmapFactory.Options().apply { inSampleSize = 2 }
+                        )
+                    } ?: error("Missing thumbnail")
+                    if (!isAttachedToWindow) return@launch
+                    setImageBitmap(preview)
+                    contentDescription = words(
+                        "Увеличить оригинал · стр. $page из $count",
+                        "Enlarge original · page $page of $count",
+                    )
+                    isFocusable = true
+                    setOnClickListener { enlarge() }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The quote and its explicit original link remain available.
+                    visibility = View.GONE
+                } finally {
+                    temp?.delete()
+                }
+            }
+            doOnDetach {
+                loading.cancel()
+                setImageDrawable(null)
+            }
+        }
+    }

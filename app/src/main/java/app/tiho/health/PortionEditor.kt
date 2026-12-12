@@ -46,10 +46,10 @@ internal class PortionEditor(
                         textSize = 17f
                         contentDescription =
                             when (value) {
-                                25 -> "Четверть порции"
-                                50 -> "Половина порции"
-                                200 -> "Две порции"
-                                else -> "Одна порция"
+                                25 -> a.getString(R.string.ui_quarter_serving)
+                                50 -> a.getString(R.string.ui_half_serving)
+                                200 -> a.getString(R.string.ui_two_servings)
+                                else -> a.getString(R.string.ui_one_serving)
                             }
                     }
             choices[value] = choice
@@ -71,7 +71,7 @@ internal class PortionEditor(
         if (fields.isEmpty()) {
             edit.addView(
                 a.text(
-                    "На одну полную порцию. Введите число или диапазон, например 180–220. Пустое поле пропустим.",
+                    a.getString(R.string.ui_for_one_full_serving_enter_a),
                     13f,
                     muted,
                 )
@@ -112,7 +112,7 @@ internal class PortionEditor(
                 }
             }
             edit.addView(
-                a.button("Убрать все числа") {
+                a.button(a.getString(R.string.ui_clear_amounts)) {
                     fields.values.forEach { it.text.clear() }
                     percent = 100
                     redraw()
@@ -134,7 +134,7 @@ internal class PortionEditor(
                         val amount = Amount.parse(raw)
                         if (amount == null && validate) {
                             edit.visibility = View.VISIBLE
-                            val msg = "Проверьте поле «${n.title}». Например, 10 или 10–15"
+                            val msg = a.getString(R.string.ui_check_1_s_enter_10_or, n.title)
                             field.setTextColor(Paper.error)
                             field.requestFocus()
                             throw IllegalArgumentException(msg)
@@ -158,10 +158,10 @@ internal class PortionEditor(
             fields.values.any { it.text.isNotBlank() && Amount.parse(it.text.toString()) == null }
         toggle.text =
             when {
-                edit.visibility == View.VISIBLE -> "Скрыть поля"
-                invalid -> "Проверить значения"
-                current == null -> "＋ Калории и БЖУ по желанию"
-                else -> "Исправить значения"
+                edit.visibility == View.VISIBLE -> a.getString(R.string.ui_hide_fields)
+                invalid -> a.getString(R.string.ui_check_amounts)
+                current == null -> a.getString(R.string.ui_optional_calories_and_macros)
+                else -> a.getString(R.string.ui_edit_amounts)
             }
         box.visibility = if (current == null) View.GONE else View.VISIBLE
         if (current == null) return
@@ -169,8 +169,8 @@ internal class PortionEditor(
         caption.text =
             current.sourceText +
                 " · " +
-                if (percent == 200) "2 порции"
-                else if (percent == 100) "1 порция" else current.portion + " порции"
+                if (percent == 200) a.getString(R.string.ui_2_servings)
+                else if (percent == 100) a.getString(R.string.ui_1_serving) else current.portion + a.getString(R.string.ui_serving_2)
         for ((value, button) in choices) {
             val selected = value == percent
             button.isSelected = selected

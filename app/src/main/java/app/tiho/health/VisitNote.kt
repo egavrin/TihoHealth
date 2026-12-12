@@ -50,7 +50,7 @@ internal class VisitNote(private val a: MainActivity) {
         get() = prefs.getString("step", null).orEmpty()
 
     private fun readPhoto(uri: Uri) {
-        a.runJob("Открываем фото…") {
+        a.runJob(a.getString(R.string.ui_opening_photo_2)) {
             withContext(Dispatchers.IO) {
                 val temp = File.createTempFile("visit-", ".jpg", a.cacheDir)
                 try {
@@ -115,7 +115,7 @@ internal class VisitNote(private val a: MainActivity) {
     private fun record(page: DialoguePage) {
         a.askPermission(
             Manifest.permission.RECORD_AUDIO,
-            denied = { a.toast("Микрофон выключен. Можно продолжить текстом.") },
+            denied = { a.toast(a.getString(R.string.ui_microphone_off_you_can_continue_typing)) },
         ) {
             if (!visible || dialog !== page || voice.recorder != null) return@askPermission
             fun stop(keep: Boolean) {
@@ -129,13 +129,13 @@ internal class VisitNote(private val a: MainActivity) {
                 ) {
                     stop(true)
                 }
-                page.recording(voice, "Идёт запись", { stop(true) }, titleBar = "После визита") {
+                page.recording(voice, a.getString(R.string.ui_recording), { stop(true) }, titleBar = a.getString(R.string.ui_after_a_visit)) {
                     stop(false)
                 }
             } catch (_: Exception) {
                 voice.stop(false)
                 a.toast(
-                    "Запись недоступна или достигнут предел в 10 минут. Текст и прежний звук сохранены."
+                    a.getString(R.string.ui_recording_unavailable_or_at_the_10)
                 )
             }
         }
@@ -155,14 +155,14 @@ internal class VisitNote(private val a: MainActivity) {
             val left = column()
             val right = column()
             left.addView(
-                text("Сохраните точные слова или оставьте голосовую заметку.", 16f, Paper.muted)
+                text(a.getString(R.string.ui_keep_the_exact_words_or_record), 16f, Paper.muted)
             )
-            val box = input(left, "Что было сказано?", note, true)
+            val box = input(left, a.getString(R.string.ui_what_was_said), note, true)
             box.doAfterTextChanged { prefs.edit { putString("text", it.toString()) } }
             if (audio.isFile) {
                 left.addView(
                     action(
-                        "Прослушать · " + VoiceDraft.stamp(VoiceDraft.duration(audio)),
+                        a.getString(R.string.ui_play) + VoiceDraft.stamp(VoiceDraft.duration(audio)),
                         R.drawable.ic_play,
                         false,
                     ) {
@@ -173,22 +173,22 @@ internal class VisitNote(private val a: MainActivity) {
             val controls = ButtonLine(a)
             controls.addView(
                 inkButton(
-                    button(if (audio.isFile) "Продолжить" else "Записать голос") { record(page) },
+                    button(if (audio.isFile) a.getString(R.string.ui_continue) else a.getString(R.string.ui_record_voice_note)) { record(page) },
                     R.drawable.ic_talk,
                 )
             )
             if (audio.isFile)
                 controls.addView(
-                    action("Убрать звук", arrow = false) { remove(audio, "Убрать аудиозапись?") }
+                    action(a.getString(R.string.ui_remove_audio_2), arrow = false) { remove(audio, a.getString(R.string.ui_remove_recording)) }
                 )
             left.addView(controls)
             if (audio.isFile)
                 left.addView(
-                    action("Расшифровать голос в OpenAI") {
+                    action(a.getString(R.string.ui_transcribe_with_openai_2)) {
                         consent(
-                            "В OpenAI уйдёт вся аудиозапись этого визита. Без текста и других записей."
+                            a.getString(R.string.ui_only_this_visit_recording_will_go)
                         ) { key, _ ->
-                            runJob("Распознаём голос…", cancellable = true) {
+                            runJob(a.getString(R.string.ui_transcribing), cancellable = true) {
                                 val answer =
                                     withContext(Dispatchers.IO) { Cloud.transcribe(key, audio) }
                                 if (dialog === page && visible) review(box, answer, false)
@@ -207,48 +207,48 @@ internal class VisitNote(private val a: MainActivity) {
                         )
                         adjustViewBounds = true
                         maxHeight = dp(140)
-                        contentDescription = "Фото инструкции из черновика"
+                        contentDescription = a.getString(R.string.ui_photo_of_instructions_in_draft)
                     }
                 left.addView(preview, LinearLayout.LayoutParams(-1, -2))
                 left.addView(
-                    action("Убрать фото", arrow = false) {
-                        remove(photo, "Убрать фото инструкции?")
+                    action(a.getString(R.string.ui_remove_photo), arrow = false) {
+                        remove(photo, a.getString(R.string.ui_remove_the_photo_of_instructions))
                     }
                 )
             } else
                 left.addView(
-                    action("Прикрепить фото инструкции", R.drawable.ic_camera) {
+                    action(a.getString(R.string.ui_attach_a_photo_of_instructions), R.drawable.ic_camera) {
                         picker.launch("image/*")
                     }
                 )
 
             rule(right)
-            right.addView(heading("Что дальше?", 24f))
+            right.addView(heading(a.getString(R.string.ui_what_s_next), 24f))
             val next =
-                input(right, "Чего ждёте · по желанию", step, true).apply {
+                input(right, a.getString(R.string.ui_waiting_for_optional), step, true).apply {
                     minLines = 2
-                    hint = "Например, ответа из лаборатории"
+                    hint = a.getString(R.string.ui_for_example_a_reply_from_the)
                 }
             next.doAfterTextChanged { prefs.edit { putString("step", it.toString()) } }
             right.addView(
                 text(
-                    "Если заполнить, появится ожидание со ссылкой на эту запись. Без срока и напоминания.",
+                    a.getString(R.string.ui_this_creates_a_waiting_item_linked),
                     14f,
                     Paper.muted,
                 )
             )
             right.addView(
-                action("Подготовить черновик в OpenAI") {
+                action(a.getString(R.string.ui_draft_with_openai)) {
                     val content = box.text.toString()
                     consent(
-                        "Только этот текст и фото, если выберете. Без аудио и других записей.\n\n$content",
+                        a.getString(R.string.ui_only_this_text_and_any_photo, content),
                         photo.isFile,
                     ) { key, include ->
                         if (content.isBlank() && !include) {
-                            toast("Добавьте текст или выберите фото")
+                            toast(a.getString(R.string.ui_add_text_or_select_a_photo))
                             return@consent
                         }
-                        runJob("Готовим черновик…", cancellable = true) {
+                        runJob(a.getString(R.string.ui_preparing_a_draft), cancellable = true) {
                             val words =
                                 withContext(Dispatchers.IO) {
                                     Cloud.draft(key, content, if (include) photo else null)
@@ -259,12 +259,12 @@ internal class VisitNote(private val a: MainActivity) {
                 }
             )
             right.addView(
-                action("Очистить черновик", arrow = false) {
+                action(a.getString(R.string.ui_clear_draft), arrow = false) {
                     if (hasDraft)
                         AlertDialog.Builder(a)
-                            .setTitle("Убрать текст и вложения из черновика?")
-                            .setNegativeButton("Отмена", null)
-                            .setPositiveButton("Очистить") { _, _ ->
+                            .setTitle(a.getString(R.string.ui_remove_the_draft_text_and_attachments))
+                            .setNegativeButton(a.getString(R.string.ui_cancel), null)
+                            .setPositiveButton(a.getString(R.string.ui_clear)) { _, _ ->
                                 clear()
                                 close()
                             }
@@ -273,16 +273,16 @@ internal class VisitNote(private val a: MainActivity) {
                 }
             )
             val footer =
-                button("Сохранить", true) {
+                button(a.getString(R.string.ui_save), true) {
                     if (!visible || saving || voice.recorder != null) return@button
                     if (note.isBlank() && !photo.isFile && !audio.isFile) {
-                        toast("Добавьте текст, голос или фото")
+                        toast(a.getString(R.string.ui_add_text_voice_or_a_photo))
                         return@button
                     }
                     save()
                 }
             page.display(
-                "После визита",
+                a.getString(R.string.ui_after_a_visit),
                 AdaptiveColumns(a, left, right, divided = true),
                 footer = footer,
             )
@@ -293,19 +293,19 @@ internal class VisitNote(private val a: MainActivity) {
         with(a) {
             val form = column().apply { setPadding(dp(20), dp(6), dp(20), dp(12)) }
             form.addView(
-                text("Сверьте текст с оригиналом. Распознавание может ошибаться.", 15f, Paper.muted)
+                text(a.getString(R.string.ui_check_against_the_original_transcription_can), 15f, Paper.muted)
             )
-            val edit = input(form, "Проверить текст", words, true)
-            form.addView(action("Прочитать вслух") { speakAnswer(edit.text.toString()) })
+            val edit = input(form, a.getString(R.string.ui_review_text), words, true)
+            form.addView(action(a.getString(R.string.ui_read_aloud)) { speakAnswer(edit.text.toString()) })
             AlertDialog.Builder(a)
-                .setTitle(if (summary) "Черновик" else "Расшифровка")
+                .setTitle(if (summary) a.getString(R.string.ui_draft) else a.getString(R.string.ui_transcript))
                 .setView(ScrollView(a).apply { addView(form) })
-                .setNegativeButton("Отмена", null)
-                .setPositiveButton("Добавить к заметке") { _, _ ->
+                .setNegativeButton(a.getString(R.string.ui_cancel), null)
+                .setPositiveButton(a.getString(R.string.ui_add_to_note)) { _, _ ->
                     val addition = edit.text.toString().trim()
                     if (addition.isNotEmpty()) {
                         if (box.text.isNotBlank()) box.append("\n\n")
-                        if (summary) box.append("Проверенное дополнение\n")
+                        if (summary) box.append(a.getString(R.string.ui_reviewed_addition_n))
                         box.append(addition)
                     }
                 }
@@ -316,9 +316,9 @@ internal class VisitNote(private val a: MainActivity) {
     private fun remove(file: File, question: String) {
         AlertDialog.Builder(a)
             .setTitle(question)
-            .setMessage("Остальной черновик останется на телефоне.")
-            .setNegativeButton("Отмена", null)
-            .setPositiveButton("Убрать") { _, _ ->
+            .setMessage(a.getString(R.string.ui_the_rest_of_the_draft_stays))
+            .setNegativeButton(a.getString(R.string.ui_cancel), null)
+            .setPositiveButton(a.getString(R.string.ui_remove)) { _, _ ->
                 file.delete()
                 show()
             }
@@ -331,9 +331,9 @@ internal class VisitNote(private val a: MainActivity) {
         val source =
             JSONObject()
                 .put("kind", "source")
-                .put("title", "Источник после визита")
+                .put("title", a.getString(R.string.ui_original_after_the_visit))
                 .put("note", text)
-                .put("source", "Запись после визита")
+                .put("source", a.getString(R.string.ui_after_visit_note))
         val files = File(a.filesDir, "sources").apply { mkdirs() }
         val attachments = listOf("photo" to photo, "audio" to audio).filter { it.second.isFile }
         val token =
@@ -350,7 +350,7 @@ internal class VisitNote(private val a: MainActivity) {
             clear()
             close()
             a.offerUndo(
-                if (rows.size == 1) "Сохранено · после визита" else "Сохранено · запись и ожидание"
+                if (rows.size == 1) a.getString(R.string.ui_after_visit_note_saved) else a.getString(R.string.ui_entry_and_waiting_item_saved)
             ) {
                 // Restore media before the orphan sweep. Never overwrite a newer draft on undo.
                 val restore = !hasDraft
@@ -374,7 +374,7 @@ internal class VisitNote(private val a: MainActivity) {
             }
         } catch (_: Exception) {
             a.store.purgeUnusedMedia()
-            a.toast("Не удалось сохранить. Черновик остался на телефоне.")
+            a.toast(a.getString(R.string.ui_could_not_save_your_draft_is))
         } finally {
             saving = false
         }

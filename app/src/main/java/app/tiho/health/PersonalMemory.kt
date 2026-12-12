@@ -39,16 +39,16 @@ internal class PersonalMemory(private val a: MainActivity, private val prefs: Sh
         val value = text.trim()
         if (value.isBlank()) return false
         if (contains(value)) {
-            a.toast("Эта подсказка уже есть в памяти")
+            a.toast(a.getString(R.string.ui_already_remembered))
             return true
         }
         if (value.length > 480 || count >= 20 || context().length + value.length > 3000) {
-            a.toast("Сократите подсказку или освободите место в памяти")
+            a.toast(a.getString(R.string.ui_shorten_this_preference_or_remove_another))
             return false
         }
         save(lines() + value)
         a.toast(
-            if (include) "Подсказка добавлена для диалогов" else "Подсказка сохранена на телефоне"
+            if (include) a.getString(R.string.ui_saved_for_conversations) else a.getString(R.string.ui_saved_on_this_device)
         )
         return true
     }
@@ -57,9 +57,9 @@ internal class PersonalMemory(private val a: MainActivity, private val prefs: Sh
         val panel = a.column().apply { setPadding(a.dp(18), a.dp(4), a.dp(18), a.dp(14)) }
         val dialog =
             AlertDialog.Builder(a)
-                .setTitle("Что учитывать в диалоге")
+                .setTitle(a.getString(R.string.ui_what_to_keep_in_mind))
                 .setView(ScrollView(a).apply { addView(panel) })
-                .setNegativeButton("Готово", null)
+                .setNegativeButton(a.getString(R.string.ui_done_2), null)
                 .create()
         var dirty = false
         fun paint() {
@@ -67,7 +67,7 @@ internal class PersonalMemory(private val a: MainActivity, private val prefs: Sh
             val items = lines()
             val switch =
                 Switch(a).apply {
-                    text = "Учитывать в запросах к OpenAI"
+                    text = a.getString(R.string.ui_include_in_openai_requests)
                     isChecked = include
                     isEnabled = items.isNotEmpty() && context().length <= 3100
                     minHeight = a.dp(48)
@@ -81,23 +81,23 @@ internal class PersonalMemory(private val a: MainActivity, private val prefs: Sh
             panel.addView(
                 a.text(
                     if (include)
-                        "Для текста и голоса в диалоге. Перед отправкой можно убрать память. К фото и бланкам подсказки не добавляются."
+                        a.getString(R.string.ui_for_questions_in_the_conversation_turn)
                     else
-                        "Только на этом телефоне. Скажите или напишите «Запомни, что я люблю короткие ответы».",
+                        a.getString(R.string.ui_only_on_this_device_try_remember),
                     14f,
                 )
             )
             fun edit(old: String?) {
                 val body = a.column().apply { setPadding(a.dp(18), 0, a.dp(18), a.dp(8)) }
-                val box = a.input(body, "Подсказка помощнику", old.orEmpty(), true)
+                val box = a.input(body, a.getString(R.string.ui_preference), old.orEmpty(), true)
                 val d =
                     AlertDialog.Builder(a)
-                        .setTitle(if (old == null) "Добавить в память" else "Изменить подсказку")
+                        .setTitle(if (old == null) a.getString(R.string.ui_add_to_memory) else a.getString(R.string.ui_edit_preference))
                         .setView(ScrollView(a).apply { addView(body) })
-                        .setNegativeButton("Отмена", null)
-                        .setPositiveButton("Сохранить", null)
+                        .setNegativeButton(a.getString(R.string.ui_cancel), null)
+                        .setPositiveButton(a.getString(R.string.ui_save), null)
                 if (old != null)
-                    d.setNeutralButton("Забыть") { _, _ ->
+                    d.setNeutralButton(a.getString(R.string.ui_forget)) { _, _ ->
                         save(lines().filterNot { it == old })
                         dirty = true
                         paint()
@@ -107,11 +107,11 @@ internal class PersonalMemory(private val a: MainActivity, private val prefs: Sh
                     val value = box.text.toString().trim()
                     val other = lines().filterNot { it == old }
                     when {
-                        value.isBlank() -> box.error = "Напишите подсказку"
+                        value.isBlank() -> box.error = a.getString(R.string.ui_enter_a_preference)
                         value.length > 480 || other.sumOf { it.length + 3 } + value.length > 3000 ->
-                            box.error = "Сократите текст подсказки"
+                            box.error = a.getString(R.string.ui_shorten_the_preference)
                         other.any { it.equals(value, true) } ->
-                            box.error = "Такая подсказка уже есть"
+                            box.error = a.getString(R.string.ui_preference_already_exists)
                         else -> {
                             if (old == null) save(other + value)
                             else save(lines().map { if (it == old) value else it })
@@ -122,9 +122,9 @@ internal class PersonalMemory(private val a: MainActivity, private val prefs: Sh
                     }
                 }
             }
-            if (items.size < 20) panel.addView(a.button("Добавить подсказку", true) { edit(null) })
+            if (items.size < 20) panel.addView(a.button(a.getString(R.string.ui_add_a_preference), true) { edit(null) })
             if (items.isNotEmpty())
-                panel.addView(a.text("Нажмите на подсказку, чтобы изменить или забыть.", 13f))
+                panel.addView(a.text(a.getString(R.string.ui_tap_a_preference_to_change_it), 13f))
             items.forEach { value ->
                 panel.addView(
                     a.button(value) { edit(value) }
@@ -139,16 +139,16 @@ internal class PersonalMemory(private val a: MainActivity, private val prefs: Sh
             if (items.isNotEmpty()) {
                 panel.addView(
                     a.text(
-                        "Удаление подсказки не меняет старые сообщения. Их можно удалить в разделе «Беседы».",
+                        a.getString(R.string.ui_forgetting_a_preference_does_not_alter),
                         12f,
                     )
                 )
                 panel.addView(
-                    a.button("Очистить память") {
+                    a.button(a.getString(R.string.ui_clear_memory)) {
                         AlertDialog.Builder(a)
-                            .setTitle("Забыть все подсказки?")
-                            .setNegativeButton("Отмена", null)
-                            .setPositiveButton("Забыть всё") { _, _ ->
+                            .setTitle(a.getString(R.string.ui_forget_all_preferences))
+                            .setNegativeButton(a.getString(R.string.ui_cancel), null)
+                            .setPositiveButton(a.getString(R.string.ui_forget_all)) { _, _ ->
                                 save(emptyList())
                                 dirty = true
                                 paint()
@@ -185,16 +185,16 @@ internal class ChatHistory(private val a: MainActivity, private val prefs: Share
         val panel = a.column().apply { setPadding(a.dp(18), a.dp(4), a.dp(18), a.dp(14)) }
         val dialog =
             AlertDialog.Builder(a)
-                .setTitle("Беседы")
+                .setTitle(a.getString(R.string.ui_earlier_conversations))
                 .setView(ScrollView(a).apply { addView(panel) })
-                .setNegativeButton("Закрыть", null)
+                .setNegativeButton(a.getString(R.string.ui_close), null)
                 .create()
         fun paint() {
             panel.removeAllViews()
             val history = recent()
             panel.addView(
                 Switch(a).apply {
-                    text = "Оставлять недавние беседы"
+                    text = a.getString(R.string.ui_keep_recent_conversations)
                     isChecked = prefs.getBoolean("keepChats", true)
                     minHeight = a.dp(48)
                     setOnCheckedChangeListener { _, checked ->
@@ -204,20 +204,20 @@ internal class ChatHistory(private val a: MainActivity, private val prefs: Share
             )
             panel.addView(
                 a.text(
-                    "До 12 бесед на телефоне, до 6000 знаков в каждой. Продолжение открывает текст без отправки. Вложения остаются в ленте.",
+                    a.getString(R.string.ui_up_to_12_earlier_conversations_on),
                     13f,
                 )
             )
             if (current.isNotBlank()) {
-                panel.addView(a.text("Сейчас", 17f, bold = true))
+                panel.addView(a.text(a.getString(R.string.ui_current_2), 17f, bold = true))
                 panel.addView(a.text(current.trim(), 15f))
                 panel.addView(
-                    a.button("Удалить текущую беседу") {
+                    a.button(a.getString(R.string.ui_delete_current_conversation)) {
                         AlertDialog.Builder(a)
-                            .setTitle("Удалить сообщения и ответ?")
-                            .setMessage("Записи в дневнике и неотправленный текст останутся.")
-                            .setNegativeButton("Отмена", null)
-                            .setPositiveButton("Удалить") { _, _ ->
+                            .setTitle(a.getString(R.string.ui_remove_the_messages_and_reply))
+                            .setMessage(a.getString(R.string.ui_journal_entries_and_unsent_text_will))
+                            .setNegativeButton(a.getString(R.string.ui_cancel), null)
+                            .setPositiveButton(a.getString(R.string.ui_delete)) { _, _ ->
                                 dialog.dismiss()
                                 reset()
                             }
@@ -226,39 +226,39 @@ internal class ChatHistory(private val a: MainActivity, private val prefs: Share
                 )
             }
             if (history.isEmpty() && current.isBlank())
-                panel.addView(a.text("Здесь появятся ваши беседы.", 16f))
-            if (history.isNotEmpty()) panel.addView(a.text("Недавно", 17f, bold = true))
+                panel.addView(a.text(a.getString(R.string.ui_earlier_conversations_will_appear_here), 16f))
+            if (history.isNotEmpty()) panel.addView(a.text(a.getString(R.string.ui_recent), 17f, bold = true))
             history.forEach { r ->
                 val body = r.getString("body")
                 val first = body.trim().lineSequence().first().removePrefix("Вы · ").take(70)
                 panel.addView(
                     a.button("${a.dateLabel(r.getString("date"))}  ·  $first") {
                         AlertDialog.Builder(a)
-                            .setTitle("Сохранённая беседа")
+                            .setTitle(a.getString(R.string.ui_saved_conversation))
                             .setMessage(body.trim())
-                            .setPositiveButton("Продолжить") { _, _ ->
+                            .setPositiveButton(a.getString(R.string.ui_continue)) { _, _ ->
                                 save(recent().filterNot { it.optString("body") == body })
                                 archive(current)
                                 dialog.dismiss()
                                 resume(body)
                             }
-                            .setNeutralButton("Удалить") { _, _ ->
+                            .setNeutralButton(a.getString(R.string.ui_delete)) { _, _ ->
                                 save(recent().filterNot { it.optString("body") == body })
                                 paint()
                             }
-                            .setNegativeButton("Назад", null)
+                            .setNegativeButton(a.getString(R.string.ui_back), null)
                             .show()
                     }
                 )
             }
             if (history.isNotEmpty())
                 panel.addView(
-                    a.button("Очистить историю бесед") {
+                    a.button(a.getString(R.string.ui_clear_conversation_history)) {
                         AlertDialog.Builder(a)
-                            .setTitle("Удалить все беседы?")
-                            .setMessage("Сохранённые записи и подсказки останутся на телефоне.")
-                            .setNegativeButton("Отмена", null)
-                            .setPositiveButton("Удалить") { _, _ ->
+                            .setTitle(a.getString(R.string.ui_delete_all_conversations))
+                            .setMessage(a.getString(R.string.ui_saved_entries_and_preferences_will_stay))
+                            .setNegativeButton(a.getString(R.string.ui_cancel), null)
+                            .setPositiveButton(a.getString(R.string.ui_delete)) { _, _ ->
                                 save(emptyList())
                                 dialog.dismiss()
                                 reset()

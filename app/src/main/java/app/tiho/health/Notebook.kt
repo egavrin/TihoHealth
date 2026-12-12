@@ -136,39 +136,20 @@ internal class JournalDock(
     private val navigate: (Int) -> Unit,
 ) : LinearLayout(a) {
     private val names = resources.getStringArray(R.array.destinations)
-    private val capture = a.row()
+    private val capture = MessageBar(a)
     private val nav = a.row()
-    private val talk = a.button(a.getString(R.string.talk), true) { a.assistant.startVoice() }
-    private val write = a.button(a.getString(R.string.write)) { a.assistant.write() }
-    private val inputs = arrayOf(write, talk)
+    private val labels=mutableListOf<TextView>()
+    private val needed=IntArray(names.size)
+    private val normalSize=android.util.TypedValue.applyDimension(
+        android.util.TypedValue.COMPLEX_UNIT_SP,12f,resources.displayMetrics)
 
     init {
         orientation = VERTICAL
         setBackgroundColor(Paper.page)
         with(a) {
-            setPadding(dp(12), dp(6), dp(12), dp(2))
-            capture.gravity = Gravity.CENTER
-            for ((i, b) in inputs.withIndex()) {
-                val isMic = i == 1
-                if (!isMic) b.background = surface(Paper.page, 28, Paper.pine)
-                else b.background = surface(Paper.pine, 28)
-                b.textSize = 16f
-                b.minHeight = dp(54)
-                b.setPadding(dp(15), dp(8), dp(15), dp(8))
-                inkButton(
-                    b,
-                    if (isMic) R.drawable.ic_talk else R.drawable.ic_write,
-                    tint = if (isMic) Color.WHITE else Paper.pine,
-                    size = 22,
-                )
-                capture.addView(
-                    b,
-                    LayoutParams(0, -2, 1f).apply {
-                        marginStart = dp(5)
-                        marginEnd = dp(5)
-                    },
-                )
-            }
+            setPadding(dp(13), dp(6), dp(13), dp(2))
+            addView(capture.linkedFile,LayoutParams(-1,-2))
+            addView(capture.questionChoice,LayoutParams(-1,-2))
             addView(capture, LayoutParams(-1, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
             rule(this@JournalDock, 10, 3)
             for ((i, name) in names.withIndex()) {
@@ -185,6 +166,8 @@ internal class JournalDock(
                         addView(NavigationIcon(a, i, tint), LayoutParams(dp(24), dp(24)))
                         addView(
                             text(name, 12f, tint, i == page).apply {
+                                labels.add(this)
+                                needed[i]=maxOf(dp(48),kotlin.math.ceil(paint.measureText(name)).toInt()+dp(8))
                                 gravity = Gravity.CENTER
                                 setPadding(0, dp(2), 0, 0)
                                 importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -198,14 +181,7 @@ internal class JournalDock(
         update()
     }
 
-    fun update() {
-        val clip = a.assistant.hasVoiceDraft()
-        talk.setText(if (clip) R.string.draft else R.string.talk)
-        talk.contentDescription = a.getString(if (clip) R.string.voice_draft else R.string.talk)
-        write.setText(
-            if (!clip && a.assistant.hasTextDraft()) R.string.finish_writing else R.string.write
-        )
-    }
+    fun update() = capture.refresh()
 
     fun ime(visible: Boolean) {
         nav.visibility = if (visible) GONE else VISIBLE
@@ -213,31 +189,25 @@ internal class JournalDock(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        val scale = resources.configuration.fontScale
-        val labels = w >= a.dp(311) * scale
-        val iconAndLabel = w >= a.dp(319) * scale
-        for (i in 0 until nav.childCount) {
-            val item = nav.getChildAt(i) as LinearLayout
-            item.getChildAt(1).visibility = if (labels) VISIBLE else GONE
-        }
-        for ((i, b) in inputs.withIndex()) {
-            val iconId = if (i == 0) R.drawable.ic_write else R.drawable.ic_talk
-            val size = if (iconAndLabel) 22 else 0
-            val current = b.compoundDrawablesRelative[0]?.bounds?.width() ?: 0
-            if (current != a.dp(size)) {
-                a.inkButton(
-                    b,
-                    if (iconAndLabel) iconId else null,
-                    tint = if (i == 0) Paper.pine else Color.WHITE,
-                    size = size,
-                )
-            }
-            val inset = a.dp(if (iconAndLabel) 15 else 5)
-            if (b.paddingLeft != inset) b.setPadding(inset, a.dp(8), inset, a.dp(8))
+        // Keep destination names visible. At large font sizes give longer words more space
+        // before fitting type. The four touch targets retain at least 48 dp on supported widths.
+        val available=minOf(w-paddingLeft-paddingRight,a.dp(620))
+        val uniform=needed.max()*names.size<=available
+        val fit=(available.toFloat()/needed.sum()).coerceIn(0f,1f)
+        val size=(normalSize*fit).coerceAtLeast(a.dp(12).toFloat())
+        for (i in labels.indices) {
+            val item=nav.getChildAt(i)
+            item.layoutParams.width=if(uniform) 0 else (needed[i]*fit).toInt()
+            if(labels[i].textSize!=size) labels[i].setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,size)
         }
         fun widthFor(limit: Int) =
             if (w > a.dp(limit + 24)) a.dp(limit) else LayoutParams.MATCH_PARENT
-        capture.layoutParams.width = widthFor(518)
+        for (control in listOf(capture,capture.linkedFile,capture.questionChoice)) {
+            (control.layoutParams as LayoutParams).apply {
+                width = widthFor(710)
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+        }
         nav.layoutParams.width = widthFor(620)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
@@ -272,4 +242,22 @@ internal class ButtonLine(private val a: MainActivity, private val gap: Int = 4)
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
+}
+
+/** Full-height, keyboard-aware reading surface for documents and original pages. */
+internal fun MainActivity.reader(title: String, content: View): android.app.Dialog {
+    val page = android.app.Dialog(this, R.style.Tiho)
+    val root = column().apply { setBackgroundColor(Paper.page) }
+    val top = row().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(6),dp(4),dp(16),dp(6))
+        addView(iconAction(getString(R.string.back), R.drawable.ic_return) { page.dismiss() })
+        addView(heading(title,26f),LinearLayout.LayoutParams(0,-2,1f))
+    }
+    root.addView(top)
+    root.addView(content,LinearLayout.LayoutParams(-1,0,1f))
+    applyBars(root)
+    page.setContentView(root)
+    page.setCanceledOnTouchOutside(false)
+    return page
 }

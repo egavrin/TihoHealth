@@ -30,26 +30,17 @@ internal data class LocalIntake(
 
     data class Reminder(val title: String, val date: LocalDate?, val time: LocalTime?)
 
-    val button: String
-        get() =
-            when {
-                clarification != null -> "Уточнить"
-                talkOnly -> "Поговорить"
-                changedPlans -> "Пересмотреть планы"
-                notes.isNotEmpty() || reminder != null -> "Разобрать"
-                else -> "Ответить здесь"
-            }
-
-    val hint: String
-        get() =
-            when (question) {
-                Question.SLEEP -> "Только записи сна на этом телефоне"
-                Question.WEEK -> "По отметкам за неделю на этом телефоне"
-                Question.PRIORITY -> "По выбранным разделам на этом телефоне"
-                else -> "На телефоне · вы решаете, что сохранить"
-            }
-
     companion object {
+        // Voice transcripts and keyboard submissions need not end in a question mark.
+        // Used only for local retrieval and summaries. This never authorizes an upload.
+        private val questionStart = Regex(
+            """(?iu)^(?:(?:а|и|подскажи|скажи|пожалуйста|please)[,\s]+)?(?:что|где|когда|сколько|как(?:ой|ое|ая|ие|ую|ого|ому|ом|их|ими|им)|как|зачем|почему|чем|найди|покажи|what|which|how|when|where|why|show|find)\b"""
+        )
+        fun asksForInformation(value:String):Boolean {
+            val line=value.trim()
+            return line.endsWith('?') || questionStart.containsMatchIn(line)
+        }
+
         private fun String.clean() =
             lowercase()
                 .replace('ё', 'е')
@@ -165,9 +156,9 @@ internal data class LocalIntake(
                 else null
             val clean = raw.clean()
             val chat =
-                reflecting || justTalk.containsMatchIn(clean) || noAction.containsMatchIn(clean)
+                clean in setOf("i just wanted to talk", "just talk", "i just want to talk", "do not save this") || reflecting || justTalk.containsMatchIn(clean) || noAction.containsMatchIn(clean)
             val tired = tiredPhrase.containsMatchIn(clean)
-            val changed = reschedule.matches(clean)
+            val changed = reschedule.matches(clean) || clean in setOf("my plans changed", "my plans have changed", "i changed my mind")
             if (chat || changed)
                 return LocalIntake(
                     null,
@@ -177,13 +168,13 @@ internal data class LocalIntake(
                     changed && !chat,
                     chat,
                     reflecting = reflecting,
-                    omitFromHistory = noAction.containsMatchIn(clean) || "без записей" in clean,
+                    omitFromHistory = clean == "do not save this" || noAction.containsMatchIn(clean) || "без записей" in clean,
                 )
             fun clarify(reason: String) =
                 LocalIntake(null, emptyList(), null, tired, false, false, reason)
             if (canceled.containsMatchIn(clean))
                 return clarify(
-                    "Напоминание не создано. Чтобы изменить существующее, откройте его в ленте."
+                    localText("Напоминание не создано. Чтобы изменить существующее, откройте его в ленте.", "No reminder was created. To change an existing reminder, open it in Timeline.")
                 )
             val pieces =
                 breakApart
@@ -192,7 +183,7 @@ internal data class LocalIntake(
                     .filter { it.isNotBlank() }
             if (pieces.size > 12)
                 return clarify(
-                    "Слишком много отдельных мыслей. Можно оставить одну заметку или сократить текст."
+                    localText("Слишком много отдельных мыслей. Можно оставить одну заметку или сократить текст.", "That is a lot to separate. Keep it as one note or shorten the text.")
                 )
             var question: Question? = null
             var alarm: Reminder? = null
@@ -204,30 +195,30 @@ internal data class LocalIntake(
                     next != null -> {
                         if (alarm != null)
                             return clarify(
-                                "Давайте по одному напоминанию. Оставьте в тексте одну просьбу."
+                                localText("Давайте по одному напоминанию. Оставьте в тексте одну просьбу.", "Please ask for one reminder at a time.")
                             )
                         if (
                             relative.findAll(piece).count() > 1 ||
                                 explicitClock.findAll(piece).count() > 1
                         )
                             return clarify(
-                                "Вижу несколько дат или часов. Оставьте одно время для напоминания."
+                                localText("Вижу несколько дат или часов. Оставьте одно время для напоминания.", "I found several dates or times. Keep just one for this reminder.")
                             )
                         if (dayPart.containsMatchIn(piece))
                             return clarify(
-                                "Уточните время в 24-часовом формате. Например, «завтра в 19:00»."
+                                localText("Уточните время в 24-часовом формате. Например, «завтра в 19:00».", "Use the 24-hour clock, for example “tomorrow at 19:00”.")
                             )
                         if (explicitClock.containsMatchIn(piece) && next.time == null)
                             return clarify(
-                                "Проверьте время. Можно написать, например, «завтра в 14:30»."
+                                localText("Проверьте время. Можно написать, например, «завтра в 14:30».", "Check the time, for example “tomorrow at 14:30”.")
                             )
                         if (next.title.isBlank())
-                            return clarify("О чём нужно напомнить? Добавьте это в текст.")
+                            return clarify(localText("О чём нужно напомнить? Добавьте это в текст.", "What should I remind you about? Add it to the message."))
                         alarm = next
                     }
-                    sleeping.matches(normalized) -> question = Question.SLEEP
-                    priority.matches(normalized) -> question = Question.PRIORITY
-                    dayQuestion.matches(normalized) -> question = Question.WEEK
+                    sleeping.matches(normalized) || normalized in setOf("when did i last sleep well", "how did i sleep", "when did i last sleep") -> question = Question.SLEEP
+                    priority.matches(normalized) || normalized in setOf("what matters now", "what should i do now", "what matters most right now") -> question = Question.PRIORITY
+                    dayQuestion.matches(normalized) || normalized in setOf("how was my week", "how was the week", "how did my week go") -> question = Question.WEEK
                     tiredPhrase.matches(normalized.removePrefix("я ")) -> Unit
                     else -> notes += piece.replaceFirstChar { it.uppercase() }
                 }

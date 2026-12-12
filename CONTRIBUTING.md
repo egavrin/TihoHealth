@@ -8,6 +8,8 @@ Install the [latest signed APK](https://github.com/egavrin/TihoHealth/releases/l
 
 Use a local branch from current main. Prefer the existing flow and remove code your change makes redundant. Explain any new dependency, permission, storage change or network destination. Never share real records, screenshots with private information, API keys, signing files or unfiltered logs. Report vulnerabilities [privately](SECURITY.md).
 
+Use the [Tiho UX review skill](.agents/skills/tiho-ux-review/SKILL.md) for a separate uncoached pass on user-facing changes. Include who reviewed, the first move, wrong turns, taps, time, recovery and what survived a restart. Label simulated participants explicitly. Report all limitations in the existing [journey matrix](docs/JOURNEYS.md).
+
 ## Run the installed app check
 
 Install JDK 17, Python 3.10+, Android SDK platform 37.0, Build Tools 36.0.0, platform-tools and a disposable API 36 or 37 emulator. Set `ANDROID_HOME` and put `adb`, Java and Git on PATH. Start the emulator and use its serial from `adb devices`. Run from the repository root in Windows PowerShell.
@@ -17,6 +19,8 @@ py -3 qa/smoke.py --serial emulator-5554
 ```
 
 In a local WSL checkout use `python3 qa/smoke.py --serial emulator-5554` with the Linux SDK. The command builds a separate debug application with [an init script](qa/smoke.gradle). It refuses a physical device or an existing smoke installation. It temporarily resizes the emulator, enters a fictional note in Timeline, expands, returns, saves, undoes, restarts and saves again. It restores the size and removes its own installation. A missing expected result exits nonzero. Find the report, build log and screenshots in `build/smoke/<UTC timestamp>/`. Copy evidence outside build directories before running clean.
+
+For composer, source, suggestion or release changes, also run `py -3 qa/smoke.py --serial emulator-5554 --extended`. At the standard font scale the extended run first checks the one-line name and both 48 dp setup choices on a 320 × 720 dp screen. It also changes text to 200% on this disposable emulator, checks the Russian title and actions and restores the original font setting in a finally block. Repeat manually with the keyboard and TalkBack. The run uses the stock Android Files picker, queries a [fictional guide](qa/samples/harbor.pdf), opens the original pages, checks a missing answer, revisits an earlier turn after restart, and inspects an opt-in suggestion. It switches languages, withdraws one intention at a time, checks an [illustrated cover](qa/samples/island.pdf) and cancels a removal. Run on a fresh disposable AVD with Files at Recent or Downloads. The script removes only its temporary media row and its isolated smoke package. The [Russian version](qa/samples/mayak.pdf) is available for the separate first-use pass.
 
 This gate exercises the actual app without a key or providers. It cannot certify a signed migration, microphone, keyboard accessibility or external service. Test those separately when affected. Keep personal devices out of this workflow.
 
@@ -28,7 +32,7 @@ This gate exercises the actual app without a key or providers. It cannot certify
 
 In WSL run `bash gradlew --no-daemon clean assembleDebug lintDebug assembleRelease`. This restores the ordinary debug variant after the isolated smoke build. The release output is unsigned. Ordinary debug and signed releases share an application ID and use different signers. Use separate installations. Do not uninstall a real app to resolve a signing mismatch.
 
-Re-run the triggering story on an installed build, including denial, interrupted input, restart and offline behavior as relevant. For navigation or layout, exercise cover and expanded windows, switch while editing, inspect the keyboard and increase the font size. For migrations verify IDs, original files, settings and alarms across an in-place upgrade. [Checklist](docs/ANDROID17.md) · [Latest evidence](docs/VERIFICATION-0.10.md) · [Provider fixtures](docs/SOURCES.md).
+Re-run the triggering story on an installed build, including denial, interrupted input, restart and offline behavior as relevant. For navigation or layout, exercise cover and expanded windows, switch while editing, inspect the keyboard and increase the font size. For migrations verify IDs, original files, settings and alarms across an in-place upgrade. [Checklist](docs/ANDROID17.md) · [Latest evidence](docs/VERIFICATION-0.11.md) · [Provider fixtures](docs/SOURCES.md).
 
 ## Submit the change
 

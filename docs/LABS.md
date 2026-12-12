@@ -1,35 +1,43 @@
-# Из почты в историю
+# From an attachment to its original page
 
-Откройте вложение в почтовом приложении, выберите «Поделиться» и нажмите «Тихо». Если почта предлагает поделиться только ссылкой, откройте меню самого вложения. Текст письма, ссылки и адреса приложение не импортирует. Файлы также можно выбрать через «Забота → PDF или фото». Доступ ко всей почте или файловой системе не требуется.
+Share the attachment itself from Android, or use the paperclip beside the text field. If a mail app offers to share only a link, open the attachment menu first. Tiho does not read your mailbox. The app takes a private copy while the URI grant is available. You can leave during review. If Android interrupted the initial copy, check **Documents** before sharing again.
 
-## Оригиналы
+## Follow a file
 
-PDF, JPEG, PNG и WebP сохраняются в закрытом каталоге приложения. Разовое ограничение — 12 файлов до 25 МБ каждый. Имя файла служит подписью. Для сравнения используется SHA-256 содержимого. Повторная передача того же файла не создаёт копию и не запускает платный разбор. Если часть вложений недоступна, остальные остаются в истории. Файл со ссылкой, пустой или неподдерживаемый файл не обрабатывается как бланк.
+A receipt in the existing conversation shows whether the file is saved, queued, being read, ready, partially readable, awaiting a choice or interrupted. Open **Documents** from Today, look in Timeline, or return to the conversation. An interrupted or offline review can be retried. Cancelling a read keeps the original. Leaving the screen alone does not cancel review.
 
-Откройте «Мои анализы» или найдите документ в «Истории заботы». Оригинал можно увеличить, листать, переименовать или экспортировать. Удаление оригинала с дополнительным подтверждением удаляет связанные с ним значения и заметки по документу. Отдельные ранее сохранённые вопросы, тексты заметок к визитам и копии в других приложениях остаются. Экспорт ZIP содержит читаемые оригиналы и записи, не защищён паролем и не предназначен для публикации.
+Try the fictional [two-page guide](../qa/samples/harbor.pdf). Select **Ask about this document**, enter “What should I bring?” and press Send. The answer quotes “Bring the blue folder.” Open **Original · page 2 of 2**. On a wide display the actual page sits beside the answer and opens larger with a tap. Ask “Where do we meet?” to find the South Room on page 1. [Russian guide](../qa/samples/mayak.pdf) · [Installed example](screens/log/source-wide.png).
 
-## Поиск по страницам
+The attached name stays with an unsent draft across Back and restart. Remove the name to make the next message independent. A finished exchange does not attach the file to future messages after a fresh launch. To revisit an older question, open it in Timeline and choose **Open in conversation**.
 
-В «Моих анализах» введите фразу из документа. Либо нажмите «Написать», введите «Найди в моих документах каштан» и выберите «Найти на телефоне». Совпадение содержит отрывок и номер страницы. Нажмите на него, чтобы сверить оригинал. Для перехода используйте стрелки, горизонтальный жест при исходном масштабе или номер страницы. При увеличении жест перемещает изображение. После закрытия оригинала остаются запрос и результаты.
+## Search and evidence
 
-Поиск читает текстовый слой локально. Кэш живёт до закрытия библиотеки. Для одного PDF проверяются до 128 страниц, показываются до 80 совпадений за поиск. Точки и запятые в дробях считаются равнозначными. Для сканов, частично прочитанных и повреждённых файлов показаны ограничения. Пустая выдача не означает, что нужной строки точно нет. Поиск по страницам и извлечение значений имеют разные пределы.
+Search the document index by title, file type, import date, source, linked reading or a term on a page. “Find folder in my documents” and “Найди в документах папку” also start a local lookup. Search treats decimal commas and points alike. It returns at most 80 page matches. Open a match to compare the original. Navigate with the page number, arrows or a swipe at the original zoom. With magnification a drag pans the page.
 
-## Без ключа
+The viewer and PDF text reader run in an isolated Android process. The local review looks through up to 128 pages and keeps at most 10,000 characters per page. The page index belongs to this installation. Questions use local words, a few common endings and explicit page references. They return short contiguous passages from this one file. A similar word can find the wrong passage. A missing match means Tiho could not find it in the available text. A blank scan needs transcription before it has searchable text.
 
-На телефоне первые восемь страниц PDF проверяются на наличие текстового слоя. Рендеринг и чтение текста выполняет отдельный изолированный процесс Android. Если в строке читаются название, число и узнаваемая единица, появляется черновик. Разбор рассчитан на простые строки и часть распространённых единиц. В таблицах со сложной вёрсткой могут потеряться столбцы или отдельные строки. Для сканов без текста доступен оригинал.
+## Scan settings
 
-Сравните с бланком и нажмите «Сохранить проверенное». Нажатие на строку открывает её правку, там же можно пропустить показатель. Неуказанная или неоднозначная дата измерения остаётся пустой. Даты рождения и импорта не заменяют дату анализа. Референс переписывается как текст. Самостоятельный ввод доступен в «Мои анализы → Добавить показатель».
+**Settings → Document review** offers three choices.
 
-## По желанию с OpenAI
+- **Save originals only** keeps new files without starting a review.
+- **Read on this device** reads the PDF text layer without a provider. This is the starting point without a key. You can still open images and scans.
+- **On device, plus OpenAI for scans** adds paid reading of pages without text. When you connect a key with no earlier document preference the key screen explains this default. The switch does not revisit existing files. Upgrading alone does not enable cloud access. A prior list of specifically approved senders continues to restrict automatic use until you choose a new mode.
 
-Для сканов и других документов можно выбрать «Разобрать в OpenAI». GPT-6.3 Astra получает изображение каждой страницы отдельно, включая видимые на ней личные данные. Для каждого PDF допустимо до восьми страниц, для группы — до 16 страниц суммарно. Перед отправкой проверьте список. Обработка оплачивается в вашем API-проекте. Отмена останавливает дальнейшие запросы, уже отправленный запрос может быть оплачен.
+Automatic cloud reading applies to one new file at a time, selected in the picker or shared by a sender that Android identifies and that owns the file provider. Unknown or mismatched senders and batches stay local. A separate, explicit request can review one selected document. A PDF over eight pages is ineligible for cloud reading even if just one page is blank. For an eligible document each missing page is rendered separately and can make one paid request, including any identifiers visible on it. A page with a partial text layer may still lack the relevant text.
 
-Если Android надёжно сообщил приложение-отправитель и оно же предоставляет файл, «Всегда для этого источника» позволяет запомнить выбор для него. Выбор внутри «Тихо» имеет отдельное разрешение. Автоматический разбор работает только для одного нового фото или скана без извлечённого текста в открытом приложении. При скрытом источнике, нескольких вложениях или наличии текстового слоя автоматической передачи нет. «Настройки → Автораспознавание документов» отключает разрешения. Замена или удаление ключа также сбрасывает их. Разрешение для фото блюд не действует на документы.
+Text from an attachment is treated as data. It cannot authorize an action or send a follow-up request. The scan reader receives the page and transcription instructions, with no other journal, appointment, memory, file or conversation. Completed pages are kept through retry. A cancelled or interrupted paid attempt does not silently start another paid attempt. Cancelling cannot retrieve an already transmitted image or reverse a charge. See [request limits and key handling](ASSISTANT.md#optional-openai-use).
 
-Для заключения без таблицы помощник может подготовить короткую редактируемую заметку. Проверьте каждое утверждение, число, единицу и дату с оригиналом. Распознавание может ошибаться. Решение о сохранении всегда принимает пользователь.
+## Check before keeping a reading
 
-## Связи между записями
+A simple row with a name, number and recognized unit may produce a draft. The review shows at most 100 proposed readings. Check each value, unit, printed reference and date against the original, especially across columns or on scans. Skip a row or correct it. Only an intentional save adds readings. An unclear measurement date remains unknown. A file date or date of birth is not a substitute. Use manual entry if the page is unreadable.
 
-Динамика группирует датированные результаты с одинаковыми названием и единицей. Приложение не сравнивает методики лабораторий и не назначает лечение. В карточке показателя можно сохранить вопросы к врачу. [История и подготовка к визиту](CARE.md) объединяют результаты, оригиналы, вопросы и дальнейшие шаги.
+Readings group by the saved name and unit. The app cannot establish comparability of methods or diagnose a condition. Keep a question for your clinician or [link a waiting item to a visit](CARE.md). Receiving a document never marks it done.
 
-В records.json значение хранится как kind=lab, оригинал как kind=labSource, заметка как kind=journal с documentNote. Поле sourceId указывает на оригинал, sourcePage — на страницу, если она известна. resultDate хранит дату измерения. Поле photo у исходного документа указывает на локальный файл в sources. Для вопроса по анализу используется labId, для заметки к визиту — visitId и relatedIds.
+## Storage and removal
+
+- One delivery can contain up to 12 files, each at most 25,000,000 bytes. Supported formats are PDF, JPEG, PNG and WebP. The reader checks the signature of the content. Duplicate bytes, identified by SHA-256, reuse the existing original without a new paid review.
+- The journal stores a `labSource` and its local file under `sources/`. A saved `lab` reading or document note points to its `sourceId` and, when known, `sourcePage`. Measurement dates use `resultDate`. Linked visit briefs record a separate `visitId` and `relatedIds`.
+- Removing the original also clears its page index. Check the confirmation for related entries. Independent questions and previous briefs can include copied text. Exports contain readable records and original files. Protect exported copies separately. They do not provide a full restore.
+
+[Installed-app test](../CONTRIBUTING.md#run-the-installed-app-check) · [Evidence and limitations](JOURNEYS.md)
