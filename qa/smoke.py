@@ -225,6 +225,16 @@ class Emulator:
             self.log("PASS keyless send, resize, draft recovery, undo, restart and timeline retrieval")
             if extended:
                 self.guide()
+                resize(800, 800)
+                preview = ("Enlarge original · page 2 of 2", "Увеличить оригинал · стр. 2 из 2")
+                self.screenshot("side-by-side", preview)
+                self.find("Bring the blue folder.", contains=True)
+                self.tap(preview)
+                self.find(("Page 2 of 2", "Страница 2 из 2"))
+                self.shell("input", "keyevent", "KEYCODE_BACK")
+                resize(380, 820)
+                self.screenshot("folded-again", ("Original · page 2 of 2", "Оригинал · стр. 2 из 2"))
+                self.find("Bring the blue folder.", contains=True)
                 self.suggestion()
         finally:
             self.shell("wm", "size", override.group(1) if override else "reset")

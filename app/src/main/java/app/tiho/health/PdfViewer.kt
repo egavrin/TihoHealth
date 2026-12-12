@@ -8,6 +8,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.*
+import androidx.core.view.doOnDetach
+import androidx.core.view.doOnLayout
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import java.io.File
@@ -162,3 +164,48 @@ internal class PdfViewer(private val a: MainActivity, private val file: File) {
             }
     }
 }
+
+/** Only the expanded source column lays this out. Reuse the viewer's isolated PDF reader. */
+internal fun MainActivity.pageThumbnail(file: File, page: Int, count: Int, enlarge: () -> Unit) =
+    ImageView(this).apply {
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+        adjustViewBounds = true
+        maxHeight = dp(392)
+        minimumHeight = dp(96)
+        setPadding(dp(6), dp(6), dp(6), dp(6))
+        background = surface(Paper.sand, 6, Paper.line)
+        doOnLayout {
+            val loading = lifecycleScope.launch {
+                var temp: File? = null
+                try {
+                    val target = File.createTempFile("page-", ".jpg", cacheDir)
+                    temp = target
+                    PdfFiles.read(this@pageThumbnail, file, page - 1, target)
+                    val preview = withContext(Dispatchers.IO) {
+                        BitmapFactory.decodeFile(
+                            target.path, BitmapFactory.Options().apply { inSampleSize = 2 }
+                        )
+                    } ?: error("Missing thumbnail")
+                    if (!isAttachedToWindow) return@launch
+                    setImageBitmap(preview)
+                    contentDescription = words(
+                        "Увеличить оригинал · стр. $page из $count",
+                        "Enlarge original · page $page of $count",
+                    )
+                    isFocusable = true
+                    setOnClickListener { enlarge() }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The quote and its explicit original link remain available.
+                    visibility = View.GONE
+                } finally {
+                    temp?.delete()
+                }
+            }
+            doOnDetach {
+                loading.cancel()
+                setImageDrawable(null)
+            }
+        }
+    }

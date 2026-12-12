@@ -1097,9 +1097,10 @@ class CompanionDesk(private val a: MainActivity) {
                     left.addView(action(words("Запомнить","Remember")+" · "+quote) { if (memory.remember(quote)) open() })
             }
         }
+        var sourcePreview: View? = null
         if (currentDoc != null) {
             draft.editor.hint = words("Вопрос или заметка к файлу","Ask or add a note")
-            DocumentPanel(a,currentDoc).render(left,side,lastMessage,transient?.first) { sheet.edit(draft.editor) }
+            sourcePreview = DocumentPanel(a,currentDoc).render(left,side,lastMessage,transient?.first) { sheet.edit(draft.editor) }
         } else if (!clip.isFile && local == null) {
             val older = recent.asReversed().filter { it.optString("id") != shown?.optString("id") }
             if (older.isNotEmpty()) {
@@ -1136,7 +1137,7 @@ class CompanionDesk(private val a: MainActivity) {
         bottom.addView(draft.linkedFile,LinearLayout.LayoutParams(-1,-2))
         bottom.addView(draft.questionChoice,LinearLayout.LayoutParams(-1,-2))
         bottom.addView(draft,LinearLayout.LayoutParams(-1,-2))
-        sheet.display(getString(R.string.diary),AdaptiveColumns(a,left,side,divided=true),::skills,bottom)
+        sheet.display(getString(R.string.diary),AdaptiveColumns(a,left,side,divided=true,wideOnly=sourcePreview),::skills,bottom)
         if (focusInput) sheet.edit(draft.editor)
         focusInput = false
     }

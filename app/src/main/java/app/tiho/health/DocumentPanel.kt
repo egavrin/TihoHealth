@@ -54,6 +54,8 @@ internal class DocumentPanel(private val a: MainActivity, private val source: JS
         left.addView(content)
         left.addView(action(if (message==null) getString(R.string.ask_file)
             else words("Задать ещё вопрос","Ask another question"),R.drawable.ic_write, false,focus))
+        val preview = column()
+        side.addView(preview)
         side.addView(context)
         if (store.records().any { CareLinks.waiting(it) || id in CareLinks.ids(it) }) {
             links.fromDocument(side,source)
@@ -77,11 +79,17 @@ internal class DocumentPanel(private val a: MainActivity, private val source: JS
             info.text = "$medium · "+dateLabel(source.optString("date")) + read + origin
             content.removeAllViews()
             context.removeAllViews()
+            preview.removeAllViews()
             when {
                 question && answer != null -> {
                     content.addView(eyebrow(words("Из текста документа","From this document")))
                     content.addView(text(answer.excerpt,18f).apply { setTextIsSelectable(true) })
                     content.addView(original(answer.number,pageCount))
+                    if (source.optString("mime") == "application/pdf") {
+                        val page = answer.number
+                        val file = java.io.File(filesDir, "sources/" + source.getString("photo"))
+                        preview.addView(pageThumbnail(file, page, pageCount) { labs.preview(source, page) })
+                    }
                 }
                 question && !phase.running -> {
                     content.addView(text(words("В прочитанной части совпадения нет. Попробуйте слово с бланка.","No match in the text I could read. Try a word from the page."),16f))
@@ -149,5 +157,6 @@ internal class DocumentPanel(private val a: MainActivity, private val source: JS
             }
             header.doOnDetach { observe.cancel() }
         }
+        preview
     }
 }
