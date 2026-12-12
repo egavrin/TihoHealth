@@ -1,24 +1,37 @@
-# Contribute to Тихо
+# Contributing to Tiho
 
-Start with the [backlog](docs/BACKLOG.md). Reproduce a problem on the latest
-release, then open a bug form with app and Android versions, window size,
-fictional inputs, exact steps, expected result and actual result. For a larger
-change, open a feature request first. Agree on scope, privacy impact and a
-testable outcome with a maintainer before implementing it.
+Use the [open issues](https://github.com/egavrin/TihoHealth/issues) and [pull requests](https://github.com/egavrin/TihoHealth/pulls) to find related work before starting. The [ranked backlog](docs/BACKLOG.md) gives context. For an automated maintenance run, take one owner-approved issue labelled `agent-ready`. With no eligible issue, stop. Contributors can agree on a new scope through a bug report or proposal.
 
-Never post real medical records, sensitive logs, personal screenshots or API
-keys. Report vulnerabilities [privately](SECURITY.md).
+## Start with a reproducible story
 
-1. Fork, branch from main and install JDK 17 and Android SDK 37.0 (Build Tools 36.0.0). Set ANDROID_HOME.
-2. Run `bash gradlew --no-daemon assembleDebug lintDebug assembleRelease` as in CI.
-   On Windows use gradlew.bat. Install with `bash gradlew installDebug` on a
-   disposable emulator. Keep your personal installation on another device.
-3. Reproduce the issue before the fix. Exercise the entire changed workflow
-   afterward, including cancellation, offline operation and restart. Use the
-   [acceptance checklist](docs/ANDROID17.md) and record the commit, commands,
-   expected and observed behavior. Include phone and expanded screenshots for UI.
-4. Send a small PR with one purpose, linked issue, verification evidence and
-   explicit permission and privacy impact. Changes to behavior, permissions,
-   build commands or release steps must update the relevant docs in the same PR.
+Install the [latest signed APK](https://github.com/egavrin/TihoHealth/releases/latest) on a disposable emulator. Record the entry point, synthetic inputs, current result, intended result and the most important cancellation or failure. Check how a relevant product or Android itself handles this problem. Link the source and explain the decision. See [journeys](docs/JOURNEYS.md) and [design](docs/DESIGN.md).
 
-Wait for human review. CI has read-only repository access and does not publish.
+Use a local branch from current main. Prefer the existing flow and remove code your change makes redundant. Explain any new dependency, permission, storage change or network destination. Never share real records, screenshots with private information, API keys, signing files or unfiltered logs. Report vulnerabilities [privately](SECURITY.md).
+
+## Run the installed app check
+
+Install JDK 17, Python 3.10+, Android SDK platform 37.0, Build Tools 36.0.0, platform-tools and a disposable API 36 or 37 emulator. Set `ANDROID_HOME` and put `adb`, Java and Git on PATH. Start the emulator and use its serial from `adb devices`. Run from the repository root in Windows PowerShell.
+
+```powershell
+py -3 qa/smoke.py --serial emulator-5554
+```
+
+In a local WSL checkout use `python3 qa/smoke.py --serial emulator-5554` with the Linux SDK. The command builds a separate debug application with [an init script](qa/smoke.gradle). It refuses a physical device or an existing smoke installation. It temporarily resizes the emulator, enters a fictional note in Timeline, expands, returns, saves, undoes, restarts and saves again. It restores the size and removes its own installation. A missing expected result exits nonzero. Find the report, build log and screenshots in `build/smoke/<UTC timestamp>/`. Copy evidence outside build directories before running clean.
+
+This gate exercises the actual app without a key or providers. It cannot certify a signed migration, microphone, keyboard accessibility or external service. Test those separately when affected. Keep personal devices out of this workflow.
+
+## Full build and workflow evidence
+
+```powershell
+.\gradlew.bat --no-daemon clean assembleDebug lintDebug assembleRelease
+```
+
+In WSL run `bash gradlew --no-daemon clean assembleDebug lintDebug assembleRelease`. This restores the ordinary debug variant after the isolated smoke build. The release output is unsigned. Ordinary debug and signed releases share an application ID and use different signers. Use separate installations. Do not uninstall a real app to resolve a signing mismatch.
+
+Re-run the triggering story on an installed build, including denial, interrupted input, restart and offline behavior as relevant. For navigation or layout, exercise cover and expanded windows, switch while editing, inspect the keyboard and increase the font size. For migrations verify IDs, original files, settings and alarms across an in-place upgrade. [Checklist](docs/ANDROID17.md) · [Latest evidence](docs/VERIFICATION-0.10.md) · [Provider fixtures](docs/SOURCES.md).
+
+## Submit the change
+
+1. Compare the final diff to the issue. Check reused and removed paths, unrelated edits, privacy, permissions, dependencies and lifecycle effects. Update the relevant guides.
+2. Open one draft PR linked to the issue. Give the revision, exact commands, synthetic inputs, expected and observed outcomes, before/after captures or a reproduction test and explicit gaps. Separate emulator results from device results. Put other work in the backlog and check for new issues or conflicting PRs.
+3. Flag security, deletion, scheduling, migration and signing risks for maintainer review. Keep signing and publication in a [separate local release run](docs/RELEASE.md). CI verifies the build with read-only repository permissions. It receives no release credentials.

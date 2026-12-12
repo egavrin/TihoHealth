@@ -25,9 +25,11 @@ erase previously saved local copies. Deleting local records leaves providers int
 No laboratory, clinical-record or wearable-score integration is included.
 Actual physical devices and commercial accounts require separate verification.
 
+On first connection a writer can return sessions before Android has an aggregate for steps. Look under Health Connect → Manage data → Data sources and priority → Activity, then request the import again. A missing aggregate stays unknown. Never sum raw overlapping sources to fill a gap. See the [two-writer check](VERIFICATION-0.10.md).
+
 ## Календарь
 
-В разделе «Забота» нажмите «Из календаря». Поиск доступен и в настройках.
+В разделе «Забота» нажмите «Найти визиты в календаре». Поиск доступен и в настройках.
 Перед первым поиском приложение показывает подтверждение с периодом и видимыми
 календарями. По умолчанию используются все видимые календари и следующие 30 дней.
 В «Календарь · настройки поиска» можно выбрать 7, 30 или 90 дней и один раз

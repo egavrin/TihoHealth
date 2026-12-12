@@ -1,0 +1,50 @@
+# A notebook for an ordinary day
+
+Read [the journeys and first-party research](JOURNEYS.md) first. The test is whether someone can leave a thought, correct the record or decide nothing needs doing, then carry on.
+
+## Two generated concepts
+
+Both boards use a compact Today screen, a Russian voice draft, two selected observations out of three and a square conversation with four recorded nights. These are image-generated studies. Text, times and chart details in them are illustrative. See the installed app below for the actual behavior.
+
+**A · Editorial notebook, selected.** A single next step sits above waiting and change. A question comes before its evidence. The bottom edge stays available for speaking and writing.
+
+![Generated concept A. Warm paper, forest drawing, large headings, one appointment and a reviewable voice draft.](screens/notebook/concept-journal.jpg)
+
+**B · Day ribbon.** Times anchor the left edge, with a current event and a date rail. This makes sequences easy to scan. It makes an undated result look like a scheduled event and puts a sparse calendar between the person and the question.
+
+![Generated concept B. Cool white timeline, blue time markers, a date rail and conversation beside the day.](screens/notebook/concept-ribbon.jpg)
+
+**Decision.** Choose A for the daily page and dialogue. Use the chronological line from B only in Timeline, where time is the organizing fact. A person waiting for a result should see its source, with no invented due date or score. Keep the landscape as a quiet divider on Today and beside a wide answer. Omit it during recording and selection. The original illustration is the only generated asset in the product. Controls, labels, chart data and icons remain native.
+
+## The installed Android app
+
+All captures below use fictional records. [Evidence and limits](VERIFICATION-0.10.md) lists the revisions, conditions and checks.
+
+| Journey | Published 0.9.0 | Signed 0.10.0 |
+|---|---|---|
+| About 360 dp wide | [Waiting item and a row of top actions](screens/notebook/before-360.png) | [Wednesday visit, waiting and a reachable draft](screens/notebook/rc3-360.png) |
+| Expanded to 800 × 800 dp | [Today before](screens/notebook/old-wide.png) | [Visit on the left, coverage and changes on the right](screens/notebook/today-wide.png) |
+| Reopen a recording | [Immediate replacement prompt](screens/notebook/old-draft.png) | [Playback and continuation first](screens/notebook/resume.png) · [wide](screens/notebook/rc3-800-draft.png) |
+| Review a thought | [Previous Today](screens/notebook/old-today.png) | [Record](screens/notebook/listen.png) · [edit and choose](screens/notebook/choose.png) · [wide](screens/notebook/choose-wide.png) · [return and undo](screens/notebook/rc3-saved.png) |
+| Week | Four nights displayed as a rounded decimal | [Hours and minutes, missing nights and sources](screens/notebook/week.png) · [dialogue and evidence together](screens/notebook/week-wide.png) |
+
+<p>
+  <img src="screens/notebook/timeline.png" width="30%" alt="Timeline search, date line and manual add button">
+  <img src="screens/notebook/care.png" width="30%" alt="Care shows the visit, documents and an undated waiting item">
+  <img src="screens/notebook/settings.png" width="30%" alt="Settings gives priority, local context and optional suggestions first">
+</p>
+
+The implemented version keeps a single filled primary action in the dock. The text entry remains outlined and both have labels at normal sizes. A chart shows hours and minutes from the actual records. Dates and blank days are available as a text alternative. A separate [document search result](screens/notebook/search.png) opens the correct page. Screen text never comes from an illustration.
+
+## Reuse these pieces
+
+- [Notebook](../app/src/main/java/app/tiho/health/Notebook.kt) owns the surfaces, rules, headings, action styling, landscape and `JournalDock`. Default paper is `#FBF8F1`, ink `#202822`, secondary text `#535E56` and pine `#095C4B`. Computed contrast against paper is 14.3, 6.4 and 7.5 to one respectively. White on pine is 7.9 to one. Error text also states the problem in words.
+- Use the system bold serif for page and section headings, the Android sans face for reading and buttons. Leave room for longer Russian verbs. Primary mic and text targets are at least 54 dp high. Preserve content descriptions when labels collapse. At [320 dp and 200% text](screens/notebook/rc3-max-editor.png), the mic uses its accessible icon and the main verb stays on one line.
+- [AdaptiveColumns](../app/src/main/java/app/tiho/health/AdaptiveColumns.kt) measures the space a view actually gets. Its defaults are 602 dp minimum and a font scale up to 1.35 for two panes. Callers may require more space. Place the decision first and its evidence second. Stack for large text. Keep the field, selection, source ID and current screen through resize.
+- [DialoguePage](../app/src/main/java/app/tiho/health/DialoguePage.kt) is a presentation surface for the existing [CompanionDesk](../app/src/main/java/app/tiho/health/CompanionDesk.kt). It follows the editor when the IME appears. Keep Back and Cancel tied to the entry point. A completed reply is different from a draft awaiting a choice.
+- [VoiceDraft](../app/src/main/java/app/tiho/health/VoiceDraft.kt) records and combines local audio. [Conversation](../app/src/main/java/app/tiho/health/Conversation.kt) separates meal and dialogue drafts. [LocalIntake](../app/src/main/java/app/tiho/health/LocalIntake.kt) receives direct user words only. [CaptureReview](../app/src/main/java/app/tiho/health/CaptureReview.kt) keeps partial choices and asks for missing information. [Store](../app/src/main/java/app/tiho/health/Store.kt) owns atomic writes and guarded undo.
+- [TodayOverview](../app/src/main/java/app/tiho/health/TodayOverview.kt) and [LocalReply](../app/src/main/java/app/tiho/health/LocalReply.kt) share daily priorities and [dated series](../app/src/main/java/app/tiho/health/DaySeries.kt). A PDF and its values count as one change. Use a source or a concrete next action, and preserve gaps. Dates of import, observation, waiting and scheduled events have different meanings.
+
+## Before changing a pattern
+
+Reproduce the original journey, inspect the compact and expanded versions with a keyboard, turn off animations and increase type. Verify controls are reachable by label, give charts a dated text equivalent and test taps on the installed app. Record where the flow returns after cancellation. Treat TalkBack reading order and a physical hinge as separate device checks. Do not infer those results from the emulator screenshots.

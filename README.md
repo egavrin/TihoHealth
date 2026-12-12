@@ -1,166 +1,37 @@
-# Тихо
+# Tiho · Тихо
 
-Личный дневник для Android на русском языке. На экране «Сегодня» видны
-ближайший шаг, дела в ожидании и последние наблюдения. В одной ленте
-собраны самочувствие, сон, движение, еда и встречи. Для ручных записей
-не нужны регистрация, интернет и ключ API.
+A private Android notebook for people who want to remember what happened, see what changed this week and bring the right questions to their next appointment.
 
-[Скачать APK](https://github.com/egavrin/TihoHealth/releases/latest) ·
-[Проверки и ограничения](docs/ANDROID17.md) ·
-[Как участвовать](CONTRIBUTING.md) · [Security](SECURITY.md)
-
-## Еда по фото и голосом
-
-На экране «Сегодня» нажмите «Фото еды». Снимок сразу попадёт в ленту. В «Моих блюдах» можно надиктовать состав, повторить ужин или узнать уже знакомую упаковку по коду. Калории и БЖУ необязательны.
+**[Download for Android](https://github.com/egavrin/TihoHealth/releases/latest)** · Android 16 or newer · Russian interface · [По-русски](README.ru.md)
 
 <p>
-<img src="docs/screens/meal-today.png" width="31%" alt="Блюда, итог за сегодня и быстрый повтор">
-<img src="docs/screens/meal-label.png" width="31%" alt="Проверка порции по учебной этикетке">
-<img src="docs/screens/meal-edit.png" width="31%" alt="Половина порции и незаполненное поле углеводов">
+  <img src="docs/screens/notebook/today.png" width="30%" alt="Today with a Wednesday visit, one pending result and four nights of sleep data">
+  <img src="docs/screens/notebook/listen.png" width="30%" alt="Foreground recording with a timer, a local-only notice, Stop and Cancel">
+  <img src="docs/screens/notebook/choose.png" width="30%" alt="Editable transcript with two of three suggestions selected, ready to save">
 </p>
 
-Долю порции можно поменять без повторного запроса к AI. [Как считается итог](docs/ASSISTANT.md#еда).
+*Today → speak → keep two notes. Real Android screens with fictional data. This example adds and edits text locally. Cloud transcription is optional.*
 
-## Встречи и напоминания
+## Try it in a minute
 
-Ближайший визит виден сразу. Если известно только число, встреча сохраняется без времени. В раскрытом окне документы и встречи расположены рядом.
+1. Install the signed APK from [Releases](https://github.com/egavrin/TihoHealth/releases/latest). You can start offline without an account or an API key. To upgrade, install over your current copy. Uninstalling erases local data.
+2. Tap **Написать** on any main screen. Enter a thought and tap **В дневник** to save it locally. **Отменить** undoes the save. Use **Говорить** to record instead. You can listen, add text or keep the audio on the phone.
+3. Ask **Как прошла неделя?** and tap **Ответить здесь**. With sleep records, you can open the dates behind the chart. With gaps, Tiho shows how many nights are missing. You choose which sections it can use.
 
-<p>
-<img src="docs/screens/care-agenda.png" width="31%" alt="Ближайшая встреча в разделе Забота">
-<img src="docs/screens/visit-time.png" width="31%" alt="Необязательное время и напоминание">
-<img src="docs/screens/visit-brief.png" width="31%" alt="Заметка к визиту с часами и вопросами">
-</p>
+<img src="docs/screens/notebook/week-wide.png" width="650" alt="Expanded dialogue next to the source chart. Four nights average 7 hours 10 minutes. Three nights have no data.">
 
-## Что изменилось за неделю
+*The same question on an expanded window. Open a dated record to check or correct it.*
 
-Откройте «Сегодня», чтобы увидеть ближайшее дело и сравнение недель. В [динамике](docs/ASSISTANT.md) можно посмотреть даты, источники и личные закономерности за 7, 30 или 90 дней. «Лента» ищет по названию, заметке, значению, дате и источнику.
+## What stays on your phone
 
-<p>
-<img src="docs/screens/week-home.png" width="31%" alt="Сравнение двух недель">
-<img src="docs/screens/relations.png" width="31%" alt="Сон, шаги и самооценки за те же дни">
-<img src="docs/screens/resume.png" width="31%" alt="Возвращение через неделю с двумя ожидающими делами">
-</p>
+Your journal, [food log](docs/ASSISTANT.md#еда), local answers, [visit notes and reminders](docs/CARE.md) work without a server. Share a [PDF or image](docs/LABS.md) to Tiho from another app. Search readable PDF text and check a result against the original before saving. [Health Connect and calendar](docs/SOURCES.md) reads require permission and run on request.
 
-<img src="docs/screens/expanded.png" width="78%" alt="Сводка и следующий шаг на широком экране">
+**Optional OpenAI features.** In **Настройки → Настроить OpenAI**, enter your own key for transcription, cloud conversation or image analysis. OpenAI charges your API project. Recording alone never starts a request. Automatic transcription on Stop and automatic photo analysis are separate choices. Check [what each request includes](docs/ASSISTANT.md) and [protect your key](https://help.openai.com/en/articles/8304786-keeping-your-openai-account-secure).
 
-Экраны сняты в Android на вымышленных записях. Описание [проверок и ограничений](docs/ANDROID17.md).
-
-## Из почты в «Тихо»
-
-Откройте вложение в почте и выберите **Поделиться → Тихо**. Оригинал попадает в [историю](docs/CARE.md). Приложение ищет показатели в текстовых PDF на телефоне. Сверьте значения и сохраните их одним нажатием. Если вы ждали результат, можно сразу связать файл с открытым делом. Подтверждать выполнение задачи нужно отдельно. Для сканов и заключений есть [необязательный разбор с OpenAI](docs/LABS.md).
-
-<p>
-<img src="docs/screens/share.png" width="31%" alt="Системное меню Android с получателем Тихо">
-<img src="docs/screens/pdf.png" width="31%" alt="Проверка показателей без подключения к сети">
-<img src="docs/screens/brief.png" width="31%" alt="Подготовка заметки к визиту">
-</p>
-
-## Помощник
-
-В «Диалоге» напишите **Покажи неделю** или **Запомни, что мне удобны списки**. Основная кнопка меняется вместе с текстом. Обе команды работают на телефоне без ключа. Можно открыть «Навыки» и выбрать действие вручную. Подсказки передаются в OpenAI только по вашему выбору.
-
-<p>
-<img src="docs/screens/dialog.png" width="31%" alt="Из голосовой заметки в задачу без срока">
-<img src="docs/screens/skills.png" width="31%" alt="Навыки помощника">
-<img src="docs/screens/memory.png" width="31%" alt="Настройки локальной памяти">
-</p>
-
-## Дневник и помощник
-
-[Помощник](docs/ASSISTANT.md) принимает фото еды, голос и текст. Снимок сразу сохраняется, оценку порции можно проверить одним нажатием. [Мои анализы](docs/LABS.md) собирают бланки, динамику показателей и вопросы к визиту. Сводки за 7, 30 и 90 дней работают без ключа.
-
-## Установка и первые шаги
-
-С версии 0.2.0 требуется **Android 16 (API 36) или новее**. Целевая
-версия — Android 17 (API 37). На более старых устройствах остаётся доступен
-[архивный выпуск 0.1.1](https://github.com/egavrin/TihoHealth/releases/tag/v0.1.1).
-Не удаляйте приложение ради смены версии. Сначала сохраните экспорт.
-
-
-1. На Android 16 или новее откройте [последний выпуск](https://github.com/egavrin/TihoHealth/releases/latest).
-   Скачайте файл с расширением APK. Для проверки файла сравните его SHA-256
-   с суммой в описании выпуска.
-2. Откройте APK, при необходимости разрешите установку из этого источника
-   и подтвердите её в Android. Разрешение источнику можно отключить после установки.
-3. В «Настройках» выберите разделы для «Сегодня». Попробуйте быструю отметку
-   или добавьте запись через «Ленту». В «Заботе» запланируйте встречу.
-   Для уведомлений разрешите их показ. Для встречи с известным временем выберите,
-   за сколько напомнить. Для визита без времени доступно напоминание около 09:00
-   местного времени. Android и режим энергосбережения могут его задержать.
-4. Для обновления выберите «Настройки → Проверить обновление». Прочитайте
-   изменения и скачайте APK. Приложение сверит имя пакета, подпись и увеличение
-   номера версии. Последний шаг подтверждается в Android. Не удаляйте старую
-   версию перед обновлением, иначе будут потеряны локальные записи.
-
-## Что можно делать
-
-- На экране «Сегодня» одним касанием поставить оценку от 1 до 5. Повторное нажатие меняет быструю отметку за день. Можно добавить заметку, вести дневник,
-  включить тихую паузу. Вручную записать сон, шаги и занятие.
-- Повторить блюдо в два нажатия через «Сегодня → Мои блюда → название». Новое блюдо можно сохранить в том же меню.
-- По желанию импортировать сон, шаги и тренировки за семь дней из Health Connect.
-  Источники обозначены именами пакетов. Пропуск означает отсутствие наблюдения.
-  [Какие данные передают приложения](docs/SOURCES.md).
-- В «Заботе» открыть «Из календаря». Один раз подтвердить список видимых календарей и срок поиска. Затем достаточно нажать «Обновить визиты». При переносе приёма сохраняется связь с заметкой. [Как работает поиск](docs/SOURCES.md).
-- Запланировать встречу вручную, по желанию указать время и выбрать, за сколько напомнить. Нажатие на уведомление открывает встречу. [Напоминания и часовые пояса](docs/CARE.md).
-- Перед визитом отредактировать краткую заметку. После визита сохранить слова,
-  запись голоса и фото. Проверить черновик и самостоятельно утвердить задачу.
-  Дата записи задачи не задаёт срок. Ожидание можно завершить вручную.
-
-## Приватность и AI
-
-Записи и вложения находятся в закрытом каталоге приложения. Отдельного
-пароля для дневника нет. Используйте блокировку устройства. Автоматическое
-резервное копирование отключено. Экспорт ZIP содержит читаемый JSON и вложения
-без шифрования. Выбирайте доверенное место. Экспорт не включает ключ, несохранённые черновики, личные подсказки и историю бесед. Текст, явно сохранённый как запись или источник задачи, входит в экспорт.
-Удаление данных приложения не удаляет экспортированные архивы, исходные
-снимки, записи в календаре и Health Connect. Восстановление из ZIP пока не реализовано.
-
-AI выключен до подключения. В «Настройки → Настроить AI» вставьте собственный
-ключ OpenAI и нажмите «Проверить и сохранить». Проверка обращается к списку
-моделей без записей дневника. При явной ошибке прав на список моделей
-приложение пробует короткий запрос «Reply OK» к gpt-6.2-sol. Он может
-тарифицироваться. Успех одной проверки не гарантирует доступ ко всем моделям.
-При отказе поле остаётся заполненным до закрытия окна. Для повторной
-попытки нажмите «Повторить». При ошибке 403 проверьте уточнение под полем.
-Ограничения региона и проекта действуют и после обновления приложения.
-Ключ можно подключить из черновика, сохранив введённый текст.
-Ключ шифруется AES-GCM с ключом Android Keystore.
-В том же окне можно заменить или удалить его. Долгоживущий ключ может быть
-извлечён на скомпрометированном устройстве. [Рекомендации OpenAI](https://help.openai.com/en/articles/8304786-keeping-your-openai-account-secure)
-предостерегают от размещения ключей в мобильных приложениях. Если риск неприемлем,
-оставьте AI выключенным. При утечке отзовите ключ у провайдера.
-
-Запросы идут напрямую в OpenAI и могут стоить денег. Перед отправкой проверьте
-текст или запись. Для фото еды можно один раз разрешить автоматическую отправку. Для расшифровки
-отправляется запись целиком (до 25 МБ). В сценарии «После визита» после расшифровки можно прослушать
-оригинал, проверить слова и добавить их к уже написанному тексту. Отмена
-оставляет заметку без изменений. В заметке после визита для черновика нужен отдельный
-запрос. Проверьте состояние флажка фото перед отправкой. Ответ может
-содержать ошибки даже при уверенной формулировке. Сверяйте его с источником.
-Озвучивание зависит от настроенного в Android синтезатора речи и его сетевых настроек.
-Обновления запрашиваются у GitHub. Фото и аудиозаписи можно открывать внутри «Тихо».
-
-## Ограничения
-
-Интерфейс на русском. Изменения из календаря попадают в дневник только по запросу. Android может задержать уведомление.
-Для камеры еды и фотографий после визита создаются копии JPEG до 1800 пикселей по длинной стороне. Переданные документы хранятся в исходном виде. Сохраняйте подлинники отдельно. История не интерпретирует результаты
-анализов, не ставит диагнозов и не определяет безопасную нагрузку. Это личный
-органайзер. Не полагайтесь на него как на единственный способ получить
-срочное напоминание.
+Tiho cannot diagnose conditions or guarantee delivery of a time-critical alert. Verify extracted numbers, units and dates. An exported ZIP contains readable notes and attachments. Keep it private. There is no full restore from ZIP.
 
 ## Build and contribute
 
-Use JDK 17, Android SDK platform 37.0 and Build Tools 36.0.0 with ANDROID_HOME set.
-The Gradle wrapper downloads Gradle 9.3.1. On Windows substitute gradlew.bat.
+[Build and test on Windows](CONTRIBUTING.md) · [Verification and limits](docs/VERIFICATION-0.10.md) · [Design](docs/DESIGN.md) · [Backlog](docs/BACKLOG.md) · [Release process](docs/RELEASE.md) · [Report a security issue](SECURITY.md) · [Apache-2.0](LICENSE)
 
-```sh
-bash gradlew --no-daemon assembleDebug lintDebug assembleRelease
-bash gradlew installDebug
-```
-
-Use a disposable Android 16 or 17 emulator for tests. Debug and release use different signatures.
-See [testing](docs/ANDROID17.md), [contribution guide](CONTRIBUTING.md),
-[release process](docs/RELEASE.md) and [prioritized backlog](docs/BACKLOG.md).
-[Alphy](https://github.com/egavrin/Alphy) informed the credential and update
-workflows. The Android application is an independent implementation.
-Original code is licensed under [Apache-2.0](LICENSE).
+[Alphy](https://github.com/egavrin/Alphy) informed the key and update flows. Tiho is an independent native Android app. Android 15 and earlier can use the [archived 0.1.1 release](https://github.com/egavrin/TihoHealth/releases/tag/v0.1.1) on compatible devices. It no longer receives fixes.
