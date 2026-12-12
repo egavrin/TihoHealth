@@ -11,6 +11,36 @@ Read [the journeys and first-party research](JOURNEYS.md) first. The test is whe
 - In [Oura Trends](https://support.ouraring.com/hc/en-us/articles/360055983614-Using-Trends), a selected day gives context to the chart below it. Open that day's source from the plot and keep gaps visible. A score or a threshold would imply evidence the notebook lacks.
 - Follow [Android list-detail guidance](https://developer.android.com/develop/ui/views/layout/canonical-layouts) when the same selected document can sit next to the question. Use one selection and source identity after folding. Follow [Android per-app locales](https://developer.android.com/guide/topics/resources/app-languages) across the whole activity and notification resources.
 
+## The chosen layout on Android
+
+The two studies above were generated before the implementation. The right column below contains native Android captures on an emulator. The study's example report is imaginary. The installed app uses a fictional guide and a recording with the same decision points.
+
+| Generated study A | Running 0.11 on Android |
+| --- | --- |
+| [![Generated sequence with a prompt, audio review, saved note and expanded file](screens/log/concept-a.png)](screens/log/concept-a.png) | [![Installed app with an expandable original page beside the answer](screens/log/source-wide.png)](screens/log/source-wide.png) |
+
+| Case | Published 0.10 | 0.11 development builds |
+| --- | --- | --- |
+| First minute, 380 × 820 dp | [Russian Today on an English system](screens/log/before-launch.png) | [English](screens/log/welcome.png) · [Russian](screens/log/welcome-ru.png) · [Return with a reminder](screens/log/today.png) |
+| First minute, 800 × 800 dp | [Single vertical page](screens/log/before-wide.png) | [Language and start](screens/log/welcome-ru-wide.png) · [One next step and recent changes](screens/log/waiting.png) |
+| Keep a thought | [Separate send and save](screens/log/before-sent.png) | [Voice draft](screens/log/voice-draft.png) · [Original and audio](screens/log/voice-saved.png) · [Today offer](screens/log/suggestion.png) |
+| Shared original | [Receipt](screens/log/before-share-cover.png) · [Review dialog](screens/log/before-pdf-wide.png) | [Question with a source](screens/log/citation.png) · [Initial empty column](screens/log/before-preview.png) · [Cited page after revision](screens/log/source-wide.png) |
+| Settings | [Priorities first](screens/log/before-settings.png) | [Without a key in English](screens/log/settings-en.png) or [Russian](screens/log/settings.png) · [With transcription](screens/log/settings-key.png) |
+
+**Reading order.** Put the dated lead before everything else. A waiting item has no urgency by default. One source-linked option can take the lead if there is no more pressing item. The landscape has no hidden controls. A blank week has no fabricated baseline. A saved source can open the exact selection in the [expanded Timeline](screens/log/timeline-wide.png).
+
+**Working components.** The activity and conversation both mount [MessageBar](../app/src/main/java/app/tiho/health/MessageBar.kt) against the same draft. A filled pine circle signals the immediate action. Its emphasis moves from recording to sending as content appears. The independent Send target stays in place. Use native controls, 48 dp targets and accessible names. The file chip makes scope removable before sending. Keep the keyboard below the active editor. Narrow or large-text configurations [stack actions underneath](screens/log/keyboard.png) and preserve the [expanded selection](screens/log/large-type.png). A voice draft has full-size replay and Send controls. Use system transitions. Do not add a timed splash or animate a health metric.
+
+**Paper and type.** Keep the warm surface, dark serif titles and plain system text for body copy. Reserve pine for actions, selected states and dates. Use a hairline or extra space between groups. Keep charts native, with a textual summary and a way to open the dated record. No text or actionable element belongs in the landscape image. Documents are the exception for showing the actual image of an original. Provide the extracted quote and named page control alongside it.
+
+**What moved in Settings.** Language leads even after upgrade. Connection rows replace recurring manual reads and show access and last success. Key, Document review and Memory and summaries are grouped under AI and privacy. Transcribe on Stop appears only with a key. A question-specific OpenAI switch is beside Send. Existing priorities, visibility, one-tap return to welcome, update settings, export and deletion remain available. Today suggestions includes pause and quiet controls. The shared composer replaces the two bottom entry buttons. No second assistant was added. See [the permission boundaries](ASSISTANT.md#optional-openai-use).
+
+**Revisions after observation.** A cold restart left an empty file scope attached to an unrelated note. Store that scope only with its actual draft. The first wide answer put two links in an empty side column. Show the cited original there and keep the page number as a separate action. The initial [preview](screens/log/review.png) could cut through a word. It now marks omissions at a sentence or word boundary. A graphic cover exposed a disagreement between the excerpt and its link. Open its [actual page](screens/log/cover-original.png). A translated interface had left system-generated source labels in their old language. Translate the label for display and search, while preserving filenames and the user's words.
+
+## Public introduction
+
+[LocalSend](https://github.com/localsend/localsend) places downloads ahead of contributor details. [Aegis](https://github.com/beemdevelopment/Aegis) makes the Android audience and trust model explicit. [Loop Habit Tracker](https://github.com/iSoron/uhabits) pairs a brief explanation with actual screens. Borrow the short route to a working offline example. Skip the storefront grid, dense change history and badge wall. Put historical release checks, the full data boundaries and build instructions in linked guides. Keep the trailer, browser demo and Android screenshots clearly distinguished.
+
 ## One name across Android, download and Share
 
 Keep **Tiho** in English and **Тихо** in Russian. Use **Private life journal for Android** as the English descriptor. In Russian, try “Тихо дневник Android”. A reader hearing *TEE-ho* may try *Teeho* or *Tikho*. Include both scripts in the README so a user can copy the correct spelling and check the publisher. The pronunciation risks below are hypotheses, pending speaker tests.
