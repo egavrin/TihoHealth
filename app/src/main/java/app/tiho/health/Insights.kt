@@ -1,72 +1,202 @@
 package app.tiho.health
 
 import android.app.AlertDialog
+import android.graphics.*
 import android.os.CountDownTimer
 import android.view.Gravity
+import android.view.View
 import android.widget.*
 import java.time.LocalDate
-import java.util.Locale
 import org.json.JSONObject
 
-object Insights {
-    private val kinds =
-        listOf(
-            "sleep" to "ч сна",
-            "steps" to "шагов",
-            "mood" to "самочувствие из 5",
-            "energy" to "энергия из 5",
-            "stress" to "напряжение из 5",
-        )
-
-    private fun daily(rows: List<JSONObject>, kind: String): Map<LocalDate, Double> =
-        rows
-            .filter { it.optString("kind") == kind && it.optDouble("value").isFinite() }
-            .groupBy { LocalDate.parse(it.getString("date")) }
-            .mapValues { (_, items) ->
-                val manual = items.filterNot { it.optString("id").startsWith("hc-") }
-                val chosen = manual.ifEmpty { items }
-                if (kind == "sleep" || kind == "steps") chosen.maxOf { it.getDouble("value") }
-                else chosen.map { it.getDouble("value") }.average()
-            }
-
-    private fun format(x: Double) =
-        String.format(Locale.forLanguageTag("ru"), "%.1f", x).removeSuffix(",0")
-
-    fun summary(rows: List<JSONObject>, days: Int): String {
-        val today = LocalDate.now()
-        val from = today.minusDays(days - 1L)
-        val earlier = from.minusDays(days.toLong())
-        val lines = mutableListOf<String>()
-        for ((kind, label) in kinds) {
-            val values = daily(rows, kind)
-            val recent = values.filterKeys { it in from..today }.values
-            if (recent.isEmpty()) continue
-            val past = values.filterKeys { it >= earlier && it < from }.values
-            val line = "${format(recent.average())} · $label\n${recent.size} из $days дн."
-            lines.add(
-                line +
-                    if (past.isEmpty()) " · без сравнения"
-                    else " · раньше ${format(past.average())} за ${past.size} дн."
-            )
+/** One position per calendar day. A coloured dot denotes an observed zero. */
+internal class DayPlot(private val a: MainActivity, private val series: Series) : View(a) {
+    private val pen = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val density = resources.displayMetrics.density
+    private val points = (0 until series.days).map { series.start.plusDays(it.toLong()) }
+    private val color =
+        when (series.metric) {
+            Metric.STEPS -> Color.rgb(169, 103, 53)
+            Metric.STRESS -> Color.rgb(138, 91, 99)
+            else -> Color.rgb(32, 105, 89)
         }
-        val activities =
-            rows.filter {
-                it.optString("kind") == "activity" &&
-                    it.optString("date") in from.toString()..today.toString()
-            }
-        if (activities.isNotEmpty())
-            lines.add(
-                "Дней с занятиями · ${activities.map { it.optString("date") }.distinct().size}"
+
+    init {
+        contentDescription =
+            series.metric.title +
+                " · " +
+                points.joinToString("; ") { date ->
+                    a.dateLabel(date.toString()) +
+                        " · " +
+                        (series.current[date]?.let { series.metric.withUnit(it.value) }
+                            ?: "нет данных")
+                }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val widthOfDay = width.toFloat() / series.days
+        val bottom = height - density * 3
+        val usable = bottom - 3 * density
+        val scale =
+            maxOf(
+                if (series.metric.score) 5.0 else 1.0,
+                series.current.values.maxOfOrNull { it.value } ?: 0.0,
             )
-        return lines.joinToString("\n\n").ifBlank {
-            "Пока нет отметок за этот период. Можно начать с самочувствия или загрузить сон и движение."
+        val half = minOf(7f * density, widthOfDay * .32f)
+        for ((i, date) in points.withIndex()) {
+            val x = (i + .5f) * widthOfDay
+            val point = series.current[date]
+            pen.color = Color.rgb(224, 231, 223)
+            canvas.drawRoundRect(x - half, 2 * density, x + half, bottom, half, half, pen)
+            if (point == null) continue
+            pen.color = color
+            if (point.value == 0.0)
+                canvas.drawCircle(x, bottom - 2 * density, minOf(2.5f * density, half), pen)
+            else {
+                val amount = (point.value / scale * usable).toFloat().coerceAtLeast(2 * density)
+                canvas.drawRoundRect(x - half, bottom - amount, x + half, bottom, half, half, pen)
+            }
         }
     }
+}
+
+object Insights {
+    private val muted = Color.rgb(78, 103, 93)
+    private val teal = Color.rgb(28, 102, 88)
+    private val pale = Color.rgb(242, 246, 238)
+
+    fun summary(rows: List<JSONObject>, days: Int) = DaySeries(rows, days).summary()
+
+    private fun detail(
+        a: MainActivity,
+        caption: String,
+        days: List<LocalDate>,
+        series: List<Series>,
+    ) =
+        with(a) {
+            val panel = column().apply { setPadding(dp(18), dp(6), dp(18), dp(12)) }
+            panel.addView(
+                text(
+                    "Дни с отметками · ${days.size}. Источник указан под каждым значением.",
+                    13f,
+                    muted,
+                )
+            )
+            for (day in days.sortedDescending()) {
+                val lines =
+                    series.mapNotNull { item ->
+                        val reading = item.current[day] ?: return@mapNotNull null
+                        item.metric.title +
+                            " · " +
+                            item.metric.withUnit(reading.value) +
+                            "\n" +
+                            reading.source
+                    }
+                panel.addView(
+                    text(dateLabel(day.toString()), 15f, teal, true).apply {
+                        setPadding(0, dp(14), 0, dp(3))
+                    }
+                )
+                panel.addView(text(lines.joinToString("\n"), 15f))
+            }
+            AlertDialog.Builder(a)
+                .setTitle(caption)
+                .setView(ScrollView(a).apply { addView(panel) })
+                .setNegativeButton("Закрыть", null)
+                .show()
+        }
+
+    internal fun openMetric(a: MainActivity, series: Series) {
+        if (series.current.isNotEmpty())
+            detail(a, series.metric.title, series.current.keys.toList(), listOf(series))
+    }
+
+    internal fun tile(a: MainActivity, s: Series, small: Boolean = false) =
+        with(a) {
+            column().apply {
+                setPadding(dp(12), dp(9), dp(12), dp(10))
+                background = bg(pale, 16)
+                val title = if (small) s.metric.title else s.metric.title + "  ›"
+                addView(text(title, 14f, teal, true))
+                addView(text(s.metric.withUnit(s.average()), if (small) 18f else 22f, bold = true))
+                addView(DayPlot(a, s), LinearLayout.LayoutParams(-1, dp(if (small) 38 else 55)))
+                addView(text("${s.current.size} из ${s.days} дн.", 12f, muted))
+                addView(text(s.caption(), 12f, muted))
+                setOnClickListener { openMetric(a, s) }
+            }
+        }
+
+    private fun relations(a: MainActivity, data: DaySeries) =
+        with(a) {
+            val panel = column().apply { setPadding(dp(18), 0, dp(18), dp(14)) }
+            panel.addView(text(data.period(), 14f, teal, true))
+            panel.addView(
+                text(
+                    "Сопоставляем только дни, когда есть обе отметки. Это совпадения в ваших записях. Они не показывают причину.",
+                    15f,
+                )
+            )
+            val pairs = data.pairs()
+            val available = pairs.filter { it.available }
+            if (available.isEmpty()) {
+                panel.addView(text("Пока мало разных наблюдений", 18f, bold = true))
+                panel.addView(
+                    text(
+                        "Для сравнения нужны две группы хотя бы по три дня. Подойдут, например, дни с разной длительностью сна и оценкой энергии.",
+                        15f,
+                    )
+                )
+            }
+            for (pair in available) {
+                val card =
+                    column().apply {
+                        background = bg(pale, 16)
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        addView(text(pair.label, 17f, teal, true))
+                        addView(text(pair.group(false) + "\n" + pair.group(true), 15f))
+                        addView(text("Проверить по дням · ${pair.dates.size}  ›", 13f, teal, true))
+                        setOnClickListener {
+                            detail(a, pair.label, pair.dates, listOf(pair.input, pair.rating))
+                        }
+                    }
+                panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            }
+            val sparse = pairs.filterNot { it.available }
+            if (sparse.isNotEmpty()) {
+                panel.addView(
+                    text("Недостаточно данных", 15f, bold = true).apply {
+                        setPadding(0, dp(12), 0, 0)
+                    }
+                )
+                panel.addView(
+                    text(
+                        sparse.joinToString("\n") { it.label + " · " + it.dates.size + " дн." },
+                        14f,
+                        muted,
+                    )
+                )
+            }
+            panel.addView(
+                text(
+                    "Делим дни по длительности сна или числу шагов на две близкие по размеру группы. Одинаковые значения остаются вместе. Для каждой группы показана средняя самооценка за день.",
+                    13f,
+                    muted,
+                )
+            )
+            AlertDialog.Builder(a)
+                .setTitle("Личные закономерности")
+                .setView(ScrollView(a).apply { addView(panel) })
+                .setNegativeButton("Закрыть", null)
+                .show()
+        }
 
     fun show(a: MainActivity, days: Int = 30): Unit =
         with(a) {
             val rows = store.records()
-            val c = column().apply { setPadding(dp(20), dp(6), dp(20), dp(16)) }
+            val data = DaySeries(rows, days)
+            val today = data.today
+            val c = column().apply { setPadding(dp(18), dp(4), dp(18), dp(16)) }
             val dialog =
                 AlertDialog.Builder(a)
                     .setTitle("Моя динамика")
@@ -74,64 +204,54 @@ object Insights {
                     .setNegativeButton("Закрыть", null)
                     .create()
             val period = row()
-            listOf(7, 30, 90).forEach { n ->
-                period.addView(
-                    button("$n дн.", days == n) {
-                        dialog.dismiss()
-                        show(a, n)
-                    },
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) },
-                )
-            }
+            for (n in listOf(7, 30, 90)) period.addView(
+                button("$n дн.", days == n) {
+                    dialog.dismiss()
+                    show(a, n)
+                },
+                LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) },
+            )
             c.addView(period)
-            c.addView(text("Средние за период", 19f, bold = true))
-            c.addView(text(summary(rows, days)))
+            c.addView(text("Средние за период · " + data.period(), 15f, muted, true))
+            c.addView(button("Личные закономерности  ›") { relations(a, data) })
+            val series = data.populated()
+            if (series.isEmpty()) c.addView(text(data.summary()))
+            val pairUp =
+                resources.configuration.screenWidthDp >= 420 &&
+                    resources.configuration.fontScale <= 1.20f
+            for (group in series.chunked(if (pairUp) 2 else 1)) {
+                val panels = row().apply { gravity = Gravity.TOP }
+                for ((i, s) in group.withIndex()) panels.addView(
+                    tile(a, s),
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) marginStart = dp(8) },
+                )
+                c.addView(panels, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            }
+            val activity =
+                rows
+                    .filter {
+                        it.optString("kind") == "activity" &&
+                            it.optString("date") in data.from.toString()..today.toString()
+                    }
+                    .map { it.optString("date") }
+                    .distinct()
+            if (activity.isNotEmpty() && series.isNotEmpty())
+                c.addView(text("Дней с занятиями · ${activity.size}", 16f, bold = true))
             c.addView(
                 text(
-                    "Сравнение с предыдущим периодом той же длины. Пропуски исключены. Для сна и шагов берём наибольшую запись дня, приоритет у ручных записей.",
-                    12f,
+                    "Нажмите на показатель, чтобы увидеть даты и источники. На графике слева направо идут дни периода. Серый столбик без цвета означает пропуск, цветная точка — ноль.",
+                    13f,
+                    muted,
                 )
             )
-            c.addView(text("Сон и самочувствие", 19f, bold = true))
-            val sleep = daily(rows, "sleep")
-            val mood = daily(rows, "mood")
-            val today = LocalDate.now()
-            val paired =
-                sleep.keys
-                    .intersect(mood.keys)
-                    .filter { it in today.minusDays(days - 1L)..today }
-                    .sorted()
-            val threshold =
-                paired.map { sleep.getValue(it) }.sorted().let { it.getOrNull(it.size / 2) ?: 0.0 }
-            val (low, high) = paired.partition { sleep.getValue(it) < threshold }
-            if (low.size >= 3 && high.size >= 3) {
-                fun average(dates: List<LocalDate>) =
-                    format(dates.map { mood.getValue(it) }.average())
-                c.addView(
-                    text(
-                        "Сон короче ${format(threshold)} ч · ${average(low)}/5 (${low.size} дн.)\nОстальные ночи · ${average(high)}/5 (${high.size} дн.)\nЭто совпадение в записях, причинная связь не установлена."
-                    )
+            c.addView(
+                text(
+                    "Сравниваем с предыдущим периодом, если в каждом есть хотя бы три дня с данными. Для сна и шагов берём наибольшее значение за день, с приоритетом ручных записей. Самооценки за день усредняем.",
+                    13f,
+                    muted,
                 )
-                c.addView(
-                    button("Проверить по дням") {
-                        AlertDialog.Builder(a)
-                            .setTitle("Сон · самочувствие")
-                            .setMessage(
-                                paired.reversed().joinToString("\n") {
-                                    "${dateLabel(it.toString())} · ${format(sleep.getValue(it))} ч · ${format(mood.getValue(it))}/5"
-                                }
-                            )
-                            .setPositiveButton("Закрыть", null)
-                            .show()
-                    }
-                )
-            } else
-                c.addView(
-                    text(
-                        "Совпадающих дней · ${paired.size}. Чтобы сравнить, отметьте самочувствие в дни с разной длительностью сна. Нужно хотя бы по три дня в каждой группе.",
-                        14f,
-                    )
-                )
+            )
+
             c.addView(text("Как вы сейчас?", 19f, bold = true))
             for (kind in listOf("energy", "stress")) {
                 c.addView(text(kindLabel(kind) + " · от 1 до 5", 14f))

@@ -1,3 +1,9 @@
+# Android 16 and 17 verification · 0.7.0
+
+Upgrade the signed 0.6.0 APK without clearing data. Check a waiting task, its transcript and an existing visit reminder. Share two fictional documents and link just one to a task. Keep the original, the new result and task state distinct. Restart, open both sources, remove the link, attach it again, complete and reopen the task. Delete the attached document and verify the original message and task remain. Check the exported IDs and hashes. See [care history](CARE.md).
+
+Check the first action with a visit tomorrow, an unconfirmed past visit, waiting tasks and a more distant appointment. Exercise a seven-day gap. Compare two periods including a manual override, a measured zero, a missing day, repeated self-ratings, future records, equal values and sparse pairs. Verify the daily sources. Resize the same open section between narrow and wide, without a navigation tap. Exercise diary search and scrolling on a large fictional history. Report device, app variant and the exact fixture separately from real provider data. See [observations](ASSISTANT.md).
+
 # Android 16 and 17 verification · 0.6.0
 
 Use fictional inputs only. Install 0.6.0 over a signed 0.5.0 with an unfinished message, a saved preference, a document and an active reminder. Check [assistant behavior](ASSISTANT.md). The old message belongs to the chat only. Save a meal and check chat text and preferences survive. Automatic inclusion of preferences is off initially.

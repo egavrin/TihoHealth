@@ -193,6 +193,7 @@ internal class DocumentFlow(private val a: MainActivity) {
                     if (item.count > 0) a.labs.preview(item.record) else a.labs.detail(item.record)
                 }
             )
+            a.links.fromDocument(panel, item.record, true)
             if (item.pages.any { it.isNotBlank() })
                 panel.addView(
                     a.button("Текст с телефона") {

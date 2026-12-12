@@ -6,8 +6,8 @@ android {
         applicationId = "app.tiho.health"
         minSdk = 36
         targetSdk = 37
-        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 8
-        versionName = (project.findProperty("versionName") as String?) ?: "0.6.0"
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 9
+        versionName = (project.findProperty("versionName") as String?) ?: "0.7.0"
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { buildConfig = true }

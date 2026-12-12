@@ -110,7 +110,14 @@ class Store(val context: Context) {
         val previous = data
         data =
             JSONObject(previous.toString())
-                .put("records", JSONArray(before.filterNot { it.optString("id") in ids }))
+                .put(
+                    "records",
+                    JSONArray(
+                        before
+                            .filterNot { it.optString("id") in ids }
+                            .map { CareLinks.without(it, ids) }
+                    ),
+                )
         val deleted = data.optJSONArray("deletedIds") ?: JSONArray()
         removed.forEach { deleted.put(it.getString("id")) }
         data.put("deletedIds", deleted)

@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
     internal val documentState by viewModels<DocumentState>()
     internal val inbox = DocumentInbox(this)
     internal val history = CareHistory(this)
+    internal val links = CareLinks(this)
     internal val assistant = CompanionDesk(this)
 
     fun speakAnswer(value: String) {
@@ -293,7 +294,7 @@ class MainActivity : ComponentActivity() {
                 }
         }
 
-    private fun card(
+    internal fun card(
         parent: LinearLayout,
         color: Int = Color.WHITE,
         build: LinearLayout.() -> Unit,
@@ -395,12 +396,12 @@ class MainActivity : ComponentActivity() {
             "labSource" to "Документ",
         )[kind] ?: kind
 
-    private fun visibleNote(r: JSONObject) =
+    internal fun visibleNote(r: JSONObject) =
         if (r.optString("id").startsWith("hc-"))
             r.optString("note").substringBefore(" Исходная запись:")
         else r.optString("note")
 
-    private fun stateLabel(state: String) =
+    internal fun stateLabel(state: String) =
         when (state) {
             "waiting" -> "Ожидание · без срока"
             "done" -> "Завершено"
@@ -436,7 +437,12 @@ class MainActivity : ComponentActivity() {
         root.setOnApplyWindowInsetsListener { v, i ->
             val bars =
                 i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            v.setPadding(
+                bars.left,
+                bars.top,
+                bars.right,
+                maxOf(bars.bottom, i.getInsets(WindowInsets.Type.ime()).bottom),
+            )
             i
         }
         setContentView(root)
@@ -444,14 +450,16 @@ class MainActivity : ComponentActivity() {
         top.addView(text("тихо", 28f, teal, true), LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(text("ЛИЧНОЕ ПРОСТРАНСТВО", 10f, muted, true))
         root.addView(top)
-        val scroll =
-            ScrollView(this).apply {
-                isFillViewport = true
-                clipToPadding = false
-            }
-        body = column().apply { setPadding(dp(24), dp(8), dp(24), dp(24)) }
-        scroll.addView(body)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        body = column().apply { setPadding(dp(24), dp(8), dp(24), if (page == 1) 0 else dp(24)) }
+        val pane =
+            if (page == 1) body
+            else
+                ScrollView(this).apply {
+                    isFillViewport = true
+                    clipToPadding = false
+                    addView(body)
+                }
+        root.addView(pane, LinearLayout.LayoutParams(-1, 0, 1f))
         when (page) {
             0 -> today()
             1 -> timeline()
@@ -495,17 +503,6 @@ class MainActivity : ComponentActivity() {
     private fun today() {
         val now = LocalDate.now()
         val records = store.records().filter { enabled(domain(it)) }
-        val visits =
-            records.filter { it.optString("kind") == "visit" && it.optString("state") != "done" }
-        val elapsed =
-            visits
-                .filter { it.optString("date") < now.toString() }
-                .maxByOrNull { it.optString("date") }
-        val next =
-            visits
-                .filter { it.optString("date") >= now.toString() }
-                .minByOrNull { it.optString("date") }
-        val waiting = records.filter { it.optString("state") == "waiting" && it !== elapsed }
         body.addView(
             text(
                 now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru")))
@@ -516,55 +513,7 @@ class MainActivity : ComponentActivity() {
             )
         )
         assistant.shortcuts(body, enabled("food"))
-        card(body, pale) {
-            val heading = row()
-            val words = column()
-            words.addView(text("В СВОЁМ ТЕМПЕ", 10f, teal, true))
-            words.addView(text("Место для себя", 24f, ink, true))
-            heading.addView(words, LinearLayout.LayoutParams(0, -2, 1f))
-            heading.addView(
-                CalmLandscape(this@MainActivity),
-                LinearLayout.LayoutParams(dp(82), dp(55)),
-            )
-            addView(heading)
-            val actionTitle =
-                when {
-                    elapsed != null -> "Вернуться к встрече"
-                    next != null -> "Подготовиться к встрече"
-                    enabled("mind") -> "Что хочется запомнить?"
-                    else -> "Сохранить важный момент"
-                }
-            addView(text(actionTitle, 19f, ink, true))
-            addView(
-                text(
-                    when {
-                        elapsed != null ->
-                            "${dateLabel(elapsed.optString("date"))} · ${elapsed.optString("title")}. Итог ещё не отмечен — можно уточнить или перенести."
-                        next != null ->
-                            "${dateLabel(next.optString("date"))} · ${next.optString("title")}. Пара заметок поможет ничего не забыть."
-                        else -> "Одна короткая запись сохранит контекст. Можно пропустить."
-                    },
-                    13f,
-                    muted,
-                )
-            )
-            addView(
-                button(
-                    when {
-                        elapsed != null -> "Уточнить итог встречи  →"
-                        next != null -> "Заметка к визиту  →"
-                        else -> "Добавить запись  +"
-                    },
-                    true,
-                ) {
-                    when {
-                        elapsed != null -> detail(elapsed)
-                        next != null -> history.brief(next)
-                        else -> chooseEntry()
-                    }
-                }
-            )
-        }
+        val showAdd = TodayOverview(this, records).render(body) { chooseEntry() }
         if (enabled("mind")) {
             val last =
                 records.lastOrNull {
@@ -634,143 +583,7 @@ class MainActivity : ComponentActivity() {
             )
         body.addView(shortcuts)
         body.addView(button("Динамика и закономерности") { Insights.show(this) })
-        val wide = resources.configuration.screenWidthDp >= 650
-        val columns =
-            if (wide)
-                row().apply {
-                    gravity = Gravity.TOP
-                    body.addView(this)
-                }
-            else null
-        val left =
-            if (wide)
-                column().also {
-                    columns!!.addView(
-                        it,
-                        LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(12) },
-                    )
-                }
-            else body
-        val right =
-            if (wide) column().also { columns!!.addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
-            else body
-        card(left) {
-            addView(text("В ОЖИДАНИИ  ·  ${waiting.size}", 11f, teal, true))
-            if (waiting.isEmpty()) {
-                addView(
-                    text(
-                        if (elapsed != null) "Итог прошлой встречи ещё не отмечен"
-                        else "Сейчас нет ожидающих шагов",
-                        15f,
-                        ink,
-                        true,
-                    )
-                )
-                addView(text("Никаких серий и штрафов за паузу.", 12f, muted))
-            } else {
-                val r = waiting.first()
-                addView(text(r.optString("title"), 16f, ink, true))
-                addView(
-                    text(
-                        "Без срока · ${dateLabel(r.optString("date"))} · открыть источник  →",
-                        12f,
-                        muted,
-                    )
-                )
-                setOnClickListener { detail(r) }
-            }
-        }
-        card(right) {
-            addView(text("ЧТО ИЗМЕНИЛОСЬ", 11f, teal, true))
-            val changed =
-                records
-                    .sortedByDescending { it.optString("modifiedAt", it.optString("date")) }
-                    .take(2)
-            if (changed.isEmpty())
-                addView(text("Пока чистый лист. Начните с одной записи.", 14f, muted))
-            changed.forEach { r ->
-                val modified = r.optString("modifiedAt").take(10).ifBlank { r.optString("date") }
-                addView(
-                    text("${dateLabel(modified)} · ${r.optString("title")}", 14f, ink, true).apply {
-                        setOnClickListener { detail(r) }
-                    }
-                )
-                addView(
-                    text(
-                        if (r.optString("kind") == "visit")
-                            "Встреча: ${dateLabel(r.optString("date"))} · ${stateLabel(r.optString("state"))}"
-                        else "${kindLabel(r.optString("kind"))} · ${recordedDate(r)}",
-                        11f,
-                        muted,
-                    )
-                )
-            }
-        }
-        if (enabled("movement")) {
-            section(body, "Ваш ритм", "Последние 7 дней · пропуск не означает ноль")
-            val charts = row().apply { gravity = Gravity.TOP }
-            listOf("sleep" to "Сон · ч", "steps" to "Шаги").forEachIndexed { index, (kind, label) ->
-                val panel =
-                    column().apply {
-                        background = bg(Color.WHITE, 20)
-                        setPadding(dp(14), dp(12), dp(14), dp(12))
-                    }
-                charts.addView(
-                    panel,
-                    LinearLayout.LayoutParams(0, -2, 1f).apply {
-                        if (index == 0) rightMargin = dp(10)
-                    },
-                )
-                val values =
-                    records.filter {
-                        it.optString("kind") == kind && it.optString("value").isNotBlank()
-                    }
-                val latest = values.maxByOrNull { it.optString("date") }
-                val recent =
-                    values.filter {
-                        it.optString("date") >= now.minusDays(6).toString() &&
-                            it.optString("date") <= now.toString()
-                    }
-                panel.addView(text(label, 12f, muted, true))
-                panel.addView(text(latest?.optString("value") ?: "—", 25f, ink, true))
-                panel.addView(
-                    text(
-                        if (latest == null) "Нет наблюдений"
-                        else
-                            "${dateLabel(latest.optString("date"))}${if (latest.optString("date") < now.minusDays(1).toString()) " · не свежие" else ""}",
-                        11f,
-                        muted,
-                    )
-                )
-                if (recent.isEmpty())
-                    panel.addView(
-                        text("За эту неделю\nнет данных", 13f, muted).apply {
-                            setPadding(0, dp(16), 0, dp(16))
-                        }
-                    )
-                else
-                    panel.addView(
-                        TrendView(
-                            this@MainActivity,
-                            recent,
-                            if (index == 0) teal else Color.rgb(191, 137, 99),
-                            if (index == 0) 10.0
-                            else maxOf(10000.0, recent.maxOf { it.optDouble("value", 0.0) }),
-                        ),
-                        LinearLayout.LayoutParams(-1, dp(78)),
-                    )
-                panel.addView(
-                    text(
-                        latest?.optString("source")?.substringBefore(" · ")
-                            ?: "Ручной ввод доступен",
-                        10f,
-                        muted,
-                    )
-                )
-            }
-            body.addView(charts)
-        }
-        body.addView(button("+  Добавить запись", true) { chooseEntry() })
+        if (showAdd) body.addView(button("+  Добавить запись", true) { chooseEntry() })
         body.addView(
             text("Наблюдения помогают помнить, но не объясняют причины самочувствия.", 11f, muted)
         )
@@ -779,16 +592,23 @@ class MainActivity : ComponentActivity() {
     private fun timeline() {
         section(body, "Ваша лента", "Наблюдения, источники и решения — вместе")
         body.addView(button("+  Добавить запись", true) { chooseEntry() })
-        val records = store.records().sortedByDescending { it.optString("date") }
+        val records =
+            store
+                .records()
+                .asReversed()
+                .sortedWith(
+                    compareByDescending<JSONObject> { it.optString("date") }
+                        .thenByDescending { it.optString("modifiedAt") }
+                )
         if (records.isEmpty())
             card(body) {
                 addView(text("История начнётся с малого", 23f, ink, true))
                 addView(text("Запишите сон, настроение или то, что хотите сохранить.", 15f, muted))
             }
-        records.forEach { recordCard(body, it) }
+        else Timeline(this, records).populate(body)
     }
 
-    private fun recordedDate(r: JSONObject): String =
+    internal fun recordedDate(r: JSONObject): String =
         when (r.optString("kind")) {
             "lab" ->
                 r.optString("resultDate").takeIf { it.isNotBlank() }?.let { dateLabel(it) }
@@ -798,31 +618,7 @@ class MainActivity : ComponentActivity() {
         }
 
     private fun recordCard(parent: LinearLayout, r: JSONObject) {
-        card(parent) {
-            addView(
-                text(
-                    "${kindLabel(r.optString("kind")).uppercase(Locale.forLanguageTag("ru"))}  ·  ${recordedDate(r)}",
-                    11f,
-                    teal,
-                    true,
-                )
-            )
-            addView(text(r.optString("title"), 20f, ink, true))
-            if (r.optString("value").isNotBlank())
-                addView(text("${r.optString("value")} ${r.optString("unit")}", 20f))
-            if (r.optString("note").isNotBlank())
-                addView(text(visibleNote(r).take(180), 14f, muted))
-            addView(
-                text(
-                    r.optString("source", "Ручная запись") +
-                        if (r.has("state")) " · ${stateLabel(r.optString("state"))}" else "",
-                    12f,
-                    muted,
-                )
-            )
-            setOnClickListener { detail(r) }
-            contentDescription = "Открыть ${r.optString("title")}"
-        }
+        parent.addView(RecordTile(this).bind(r))
     }
 
     private fun chooseEntry() {
@@ -1013,7 +809,10 @@ class MainActivity : ComponentActivity() {
         dialog.show()
     }
 
-    fun detail(r: JSONObject) {
+    fun detail(record: JSONObject) {
+        val r =
+            store.records().firstOrNull { it.optString("id") == record.optString("id") }
+                ?: return toast("Эта запись уже удалена")
         if (r.optString("kind") in setOf("lab", "labSource")) return labs.detail(r)
         val content = column().apply { setPadding(dp(20), dp(8), dp(20), dp(20)) }
         content.addView(
@@ -1072,6 +871,7 @@ class MainActivity : ComponentActivity() {
                 .setView(ScrollView(this).apply { addView(content) })
                 .setNegativeButton("Закрыть", null)
                 .create()
+        links.fromTask(content, r) { d.dismiss() }
         if (r.optString("kind") == "visit") {
             content.addView(
                 button("Заметка к визиту", true) {
@@ -2058,57 +1858,5 @@ class MainActivity : ComponentActivity() {
                 .put("note", "Подготовить продукты")
                 .put("source", "Вымышленный пример")
         )
-    }
-}
-
-class TrendView(
-    c: Context,
-    val records: List<JSONObject>,
-    val color: Int,
-    val maximum: Double = 10.0,
-) : View(c) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val density = resources.displayMetrics.density
-        val gap = width / 7f
-        for (i in 0..6) {
-            val date = LocalDate.now().minusDays((6 - i).toLong()).toString()
-            val record = records.find { it.optString("date") == date }
-            val value = record?.optDouble("value", Double.NaN)
-            val x = i * gap + gap * .25f
-            paint.color = Color.rgb(230, 237, 228)
-            canvas.drawRoundRect(
-                x,
-                10f * density,
-                x + gap * .5f,
-                height - 22 * density,
-                10f,
-                10f,
-                paint,
-            )
-            if (value != null && !value.isNaN()) {
-                paint.color = color
-                val h = ((height - 35 * density) * minOf(value / maximum, 1.0)).toFloat()
-                canvas.drawRoundRect(
-                    x,
-                    height - 22 * density - h,
-                    x + gap * .5f,
-                    height - 22 * density,
-                    10f,
-                    10f,
-                    paint,
-                )
-            }
-            paint.color = Color.rgb(102, 119, 112)
-            paint.textSize = 10 * density
-            canvas.drawText(
-                LocalDate.parse(date).dayOfMonth.toString(),
-                x,
-                height - 3 * density,
-                paint,
-            )
-        }
     }
 }

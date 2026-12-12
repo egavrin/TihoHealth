@@ -147,6 +147,7 @@ internal class DocumentReview(private val a: MainActivity) {
                 button = a.button(row.label()) { edit(row) { button.text = row.label() } }
                 form.addView(button)
             }
+            a.links.fromDocument(form, source, true)
         }
         if (more != null)
             form.addView(

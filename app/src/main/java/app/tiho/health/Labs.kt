@@ -164,6 +164,7 @@ class Labs(private val a: MainActivity) {
             )
         }
         option("Открыть оригинал") { localPreview(file, r.optString("mime")) }
+        a.links.fromDocument(panel, r)
         option("Добавить показатель") { edit(sourceId = r.optString("id")) }
         if (r.optString("mime") == "application/pdf") {
             option("Прочитать на телефоне") { documents.reread(r) }
