@@ -1,3 +1,13 @@
+# Android 16 and 17 verification · 0.6.0
+
+Use fictional inputs only. Install 0.6.0 over a signed 0.5.0 with an unfinished message, a saved preference, a document and an active reminder. Check [assistant behavior](ASSISTANT.md). The old message belongs to the chat only. Save a meal and check chat text and preferences survive. Automatic inclusion of preferences is off initially.
+
+1. In airplane mode try “Мои анализы”, “Моя неделя” and “Запомни, что мне удобны списки”. Check duplicate handling, editing, deletion and startup without a key.
+2. Enable memory, omit both memory and prior messages, enter a draft, resize and relaunch. Verify that the omission and unsent text survive. Compare a narrow and expanded layout.
+3. On an opted-in test device speak a fictional Russian note. Cancel recording once, then send a fresh recording. Check the transcript, suggested records and lack of an invented deadline. Only the review action can approve a record.
+4. Ask a follow-up with and without selected context, start a new chat, resume the previous one, then clear it. Exercise a transport failure without losing the draft. Export the diary and check that private chat markers, key and preferences are absent. Revoke the key and restart.
+5. Repeat the share and appointment checks below. Test actual hardware separately.
+
 # Android 16 and 17 verification · 0.5.0
 
 Install the signed APK over 0.4.0. Verify a pre-existing visit, reminder and older brief. Use fictional documents only. From Android Sharesheet share a PDF with two text rows, a scan, a two-file group and a repeat. Cover cold and warm launches, offline mode, unknown sender, cancellation and an unreadable attachment. Verify no additional storage permission. Confirm that only accepted values appear after restart, a manually edited value survives a window resize, a birthday is never used as the measurement date, and the selected source is the correct file. Verify exported links and removal. Use [document behavior](LABS.md) as the checklist. Physical folding and third-party mail apps require device testing.

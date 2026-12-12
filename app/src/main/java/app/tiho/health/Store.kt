@@ -53,15 +53,45 @@ class Store(val context: Context) {
     /** One atomic file replacement for an approved set of new lab values or notes. */
     fun appendReviewed(entries: List<JSONObject>) {
         require(entries.all { !it.has("id") && it.optString("kind") in setOf("lab", "journal") })
+        appendNew(entries)
+    }
+
+    /**
+     * Only a user-approved journal draft can become a waiting task. No model-supplied dates, record
+     * IDs, attachments or status are accepted.
+     */
+    internal fun waitForFollowUp(message: String, approved: JSONObject) {
+        require(message.isNotBlank() && approved.getString("kind") == "journal")
+        val source =
+            JSONObject()
+                .put("kind", "source")
+                .put("title", "Сообщение помощнику")
+                .put("note", message)
+                .put("source", "Текст сообщения или расшифровка · без других реплик")
+        val task =
+            JSONObject()
+                .put("kind", "task")
+                .put("title", approved.getString("title"))
+                .put("note", approved.getString("note"))
+                .put("state", "waiting")
+                .put("source", "Из диалога · проверено пользователем")
+        appendNew(listOf(source, task)) { fresh ->
+            fresh.last().put("sourceId", fresh.first().getString("id"))
+        }
+    }
+
+    private fun appendNew(entries: List<JSONObject>, link: (List<JSONObject>) -> Unit = {}) {
         val previous = data
         val now = Instant.now().toString()
+        val today = LocalDate.now().toString()
         val fresh =
             entries.map {
                 JSONObject(it.toString())
                     .put("id", UUID.randomUUID().toString())
-                    .put("date", LocalDate.now().toString())
+                    .put("date", today)
                     .put("modifiedAt", now)
             }
+        link(fresh)
         data = JSONObject(previous.toString()).put("records", JSONArray(records() + fresh))
         try {
             save()

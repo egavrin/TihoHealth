@@ -35,8 +35,18 @@ class MainActivity : ComponentActivity() {
     internal val assistant = CompanionDesk(this)
 
     fun speakAnswer(value: String) {
-        tts?.language = Locale.forLanguageTag("ru-RU")
-        tts?.speak(value.take(3900), android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "assistant")
+        val engine = tts
+        if (
+            engine == null ||
+                engine.setLanguage(Locale.forLanguageTag("ru-RU")) < 0 ||
+                engine.speak(
+                    value.take(3900),
+                    android.speech.tts.TextToSpeech.QUEUE_FLUSH,
+                    null,
+                    "assistant",
+                ) == android.speech.tts.TextToSpeech.ERROR
+        )
+            toast("Проверьте русский голос в настройках синтеза речи Android.")
     }
 
     fun refresh() = render()
@@ -187,8 +197,13 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    override fun onResume() {
+        super.onResume()
+        assistant.resumeRecordingDraft()
+    }
+
     override fun onStop() {
-        assistant.stopRecording()
+        assistant.pauseRecording()
         playback?.dismiss()
         tts?.stop()
         super.onStop()
@@ -322,7 +337,23 @@ class MainActivity : ComponentActivity() {
                         .setPositiveButton("Понятно", null)
                         .show()
                 } catch (e: Exception) {
-                    toast(e.message ?: "Не удалось выполнить действие")
+                    if (
+                        e is java.net.UnknownHostException ||
+                            e is java.net.SocketException ||
+                            e is java.net.SocketTimeoutException ||
+                            e is javax.net.ssl.SSLException
+                    ) {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Запрос не выполнен")
+                            .setMessage(
+                                if (e is java.net.SocketTimeoutException)
+                                    "Ответ не пришёл вовремя. Автоматического повтора не будет."
+                                else
+                                    "Проверьте подключение к интернету. Повторите запрос, когда связь восстановится."
+                            )
+                            .setPositiveButton("Понятно", null)
+                            .show()
+                    } else toast(e.message ?: "Не удалось выполнить действие")
                 } finally {
                     dialog.dismiss()
                 }
@@ -1188,7 +1219,17 @@ class MainActivity : ComponentActivity() {
         toast("Добавлено на сегодня · " + r.optString("title"))
     }
 
-    private fun meals() {
+    internal fun upcomingVisit(): JSONObject? =
+        store
+            .records()
+            .filter {
+                it.optString("kind") == "visit" &&
+                    it.optString("state") != "done" &&
+                    it.optString("date") >= LocalDate.now().toString()
+            }
+            .minByOrNull { it.optString("date") }
+
+    internal fun meals() {
         val c = column().apply { setPadding(dp(20), dp(12), dp(20), dp(12)) }
         val dialog =
             AlertDialog.Builder(this)
@@ -1736,6 +1777,7 @@ class MainActivity : ComponentActivity() {
                     .edit()
                     .remove("fastFood")
                     .remove("documentOrigins")
+                    .remove("includeMemories")
                     .apply()
                 render()
             }
@@ -1779,6 +1821,7 @@ class MainActivity : ComponentActivity() {
                                 .edit()
                                 .remove("fastFood")
                                 .remove("documentOrigins")
+                                .remove("includeMemories")
                                 .apply()
                         d.dismiss()
                         if (connected != null) connected()
