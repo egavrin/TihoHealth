@@ -1,5 +1,7 @@
 # Maintainer release checklist
 
+Follow the [installed-app and discovery review](../.agents/skills/tiho-ux-review/SKILL.md) before release. Check the [current matrix](JOURNEYS.md) for missing goals, device coverage and outstanding regressions.
+
 Signing and publishing belong to a separate, trusted local maintainer run. A maintainer may explicitly delegate merge and release authority in advance and review the result afterwards. The issue label alone grants neither. Never sign or publish from a contributor workflow or a background issue worker.
 Keep one protected signing identity and an independently secured recovery copy.
 Loss of that identity prevents upgrading existing installations.

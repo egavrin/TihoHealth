@@ -8,6 +8,8 @@ Install the [latest signed APK](https://github.com/egavrin/TihoHealth/releases/l
 
 Use a local branch from current main. Prefer the existing flow and remove code your change makes redundant. Explain any new dependency, permission, storage change or network destination. Never share real records, screenshots with private information, API keys, signing files or unfiltered logs. Report vulnerabilities [privately](SECURITY.md).
 
+Use the [Tiho UX review skill](.agents/skills/tiho-ux-review/SKILL.md) for a separate uncoached pass on user-facing changes. Include who reviewed, the first move, wrong turns, taps, time, recovery and what survived a restart. Label simulated participants explicitly. Report all limitations in the existing [journey matrix](docs/JOURNEYS.md).
+
 ## Run the installed app check
 
 Install JDK 17, Python 3.10+, Android SDK platform 37.0, Build Tools 36.0.0, platform-tools and a disposable API 36 or 37 emulator. Set `ANDROID_HOME` and put `adb`, Java and Git on PATH. Start the emulator and use its serial from `adb devices`. Run from the repository root in Windows PowerShell.
