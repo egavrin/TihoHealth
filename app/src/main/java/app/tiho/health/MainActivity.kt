@@ -6,6 +6,7 @@ import android.content.*
 import android.content.pm.PackageManager
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
+import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.*
 import android.provider.CalendarContract
@@ -14,7 +15,6 @@ import android.view.*
 import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import java.io.File
 import java.time.*
@@ -37,7 +37,6 @@ class MainActivity : ComponentActivity() {
     private var currentPhoto: File? = null
     private var currentAudio: File? = null
     private var recorder: MediaRecorder? = null
-    private var noteInput: EditText? = null
     private var tts: android.speech.tts.TextToSpeech? = null
     private val pickPhoto =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -68,7 +67,7 @@ class MainActivity : ComponentActivity() {
                             }
                             ?.delete()
                         currentPhoto = f
-                        toast("Фото прикреплено. Оригинал доступен в записи")
+                        toast("Фото прикреплено. После сохранения в записи останется копия.")
                     }
                     .onFailure { toast("Не удалось прочитать фото") }
             }
@@ -123,19 +122,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         store = Store(this)
         store.purgeUnusedMedia()
-        window.statusBarColor = cream
-        window.navigationBarColor = cream
-        window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        val lightBars =
+            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(lightBars, lightBars)
         tts = android.speech.tts.TextToSpeech(this) {}
         render()
-        if (
-            intent.action in
-                listOf(
-                    "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE",
-                    "android.intent.action.VIEW_PERMISSION_USAGE",
-                )
-        )
+        if (intent.action == "android.intent.action.VIEW_PERMISSION_USAGE")
             AlertDialog.Builder(this)
                 .setTitle("Конфиденциальность Health Connect")
                 .setMessage(
@@ -143,6 +136,46 @@ class MainActivity : ComponentActivity() {
                 )
                 .setPositiveButton("Понятно", null)
                 .show()
+    }
+
+    private var playback: AlertDialog? = null
+
+    override fun onStop() {
+        playback?.dismiss()
+        tts?.stop()
+        super.onStop()
+    }
+
+    private fun listen(file: File) {
+        playback?.dismiss()
+        val player = MediaPlayer()
+        val dialog =
+            AlertDialog.Builder(this)
+                .setTitle("Голосовая запись")
+                .setMessage("Воспроизведение на устройстве")
+                .setPositiveButton("Остановить", null)
+                .create()
+        playback = dialog
+        dialog.setOnDismissListener {
+            player.release()
+            if (playback === dialog) playback = null
+        }
+        dialog.show()
+        player.setOnCompletionListener { dialog.dismiss() }
+        player.setOnErrorListener { _, _, _ ->
+            dialog.dismiss()
+            toast("Не удалось воспроизвести запись")
+            true
+        }
+        player.setOnPreparedListener { if (dialog.isShowing) it.start() }
+        runCatching {
+                player.setDataSource(file.absolutePath)
+                player.prepareAsync()
+            }
+            .onFailure {
+                dialog.dismiss()
+                toast("Запись недоступна")
+            }
     }
 
     override fun onDestroy() {
@@ -228,6 +261,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 job()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 toast(e.message ?: "Не удалось выполнить действие")
             } finally {
@@ -246,7 +281,7 @@ class MainActivity : ComponentActivity() {
 
     private fun dateLabel(date: String) =
         runCatching {
-                LocalDate.parse(date).format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru")))
+                LocalDate.parse(date).format(DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("ru")))
             }
             .getOrDefault(date)
 
@@ -294,12 +329,9 @@ class MainActivity : ComponentActivity() {
     private fun render() {
         val root = column().apply { setBackgroundColor(cream) }
         root.setOnApplyWindowInsetsListener { v, i ->
-            v.setPadding(
-                i.systemWindowInsetLeft,
-                i.systemWindowInsetTop,
-                i.systemWindowInsetRight,
-                i.systemWindowInsetBottom,
-            )
+            val bars =
+                i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             i
         }
         setContentView(root)
@@ -341,7 +373,9 @@ class MainActivity : ComponentActivity() {
                 NavigationIcon(this, i, if (i == page) teal else muted),
                 LinearLayout.LayoutParams(dp(24), dp(24)),
             )
-            item.addView(text(label, 11f, if (i == page) teal else muted))
+            item.addView(
+                text(label, 11f, if (i == page) teal else muted).apply { gravity = Gravity.CENTER }
+            )
             nav.addView(
                 item,
                 LinearLayout.LayoutParams(0, dp(60), 1f).apply {
@@ -369,8 +403,8 @@ class MainActivity : ComponentActivity() {
         val waiting = records.filter { it.optString("state") == "waiting" && it !== elapsed }
         body.addView(
             text(
-                now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru")))
-                    .uppercase(Locale("ru")),
+                now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru")))
+                    .uppercase(Locale.forLanguageTag("ru")),
                 11f,
                 muted,
                 true,
@@ -597,7 +631,7 @@ class MainActivity : ComponentActivity() {
         card(parent) {
             addView(
                 text(
-                    "${kindLabel(r.optString("kind")).uppercase(Locale("ru"))}  ·  ${dateLabel(r.optString("date"))}",
+                    "${kindLabel(r.optString("kind")).uppercase(Locale.forLanguageTag("ru"))}  ·  ${dateLabel(r.optString("date"))}",
                     11f,
                     teal,
                     true,
@@ -777,7 +811,7 @@ class MainActivity : ComponentActivity() {
                 store.put(r)
                 dialog.dismiss()
                 render()
-                if (kind == "visit" && Build.VERSION.SDK_INT >= 33)
+                if (kind == "visit")
                     askPermission(Manifest.permission.POST_NOTIFICATIONS) {
                         toast("Напоминания разрешены")
                     }
@@ -814,21 +848,22 @@ class MainActivity : ComponentActivity() {
                     content.addView(
                         button(label) {
                             val f = File(filesDir, "sources/${r.getString(key)}")
-                            try {
-                                startActivity(
-                                    Intent(Intent.ACTION_VIEW)
-                                        .setDataAndType(
-                                            FileProvider.getUriForFile(
-                                                this,
-                                                "$packageName.files",
-                                                f,
-                                            ),
-                                            if (key == "photo") "image/jpeg" else "audio/mp4",
+                            if (key == "audio") listen(f)
+                            else {
+                                val picture = BitmapFactory.decodeFile(f.absolutePath)
+                                if (picture == null) toast("Фото недоступно")
+                                else
+                                    AlertDialog.Builder(this)
+                                        .setTitle("Фото инструкции")
+                                        .setView(
+                                            ImageView(this).apply {
+                                                setImageBitmap(picture)
+                                                adjustViewBounds = true
+                                                contentDescription = "Прикреплённая инструкция"
+                                            }
                                         )
-                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                )
-                            } catch (_: Exception) {
-                                toast("Нет приложения для открытия. Источник включается в экспорт")
+                                        .setPositiveButton("Закрыть", null)
+                                        .show()
                             }
                         }
                     )
@@ -1035,7 +1070,7 @@ class MainActivity : ComponentActivity() {
             )
         )
         val note = input(form, "Что было сказано?", "", true)
-        noteInput = note
+        var recapDialog: AlertDialog? = null
         val recordButton = button("● Записать голос по-русски") {}
         recordButton.setOnClickListener {
             if (recorder == null)
@@ -1048,33 +1083,47 @@ class MainActivity : ComponentActivity() {
                         ?.delete()
                     currentAudio = File(dir, "${UUID.randomUUID()}.m4a")
                     try {
-                        recorder =
-                            (if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this)
-                                else MediaRecorder())
-                                .apply {
-                                    setAudioSource(MediaRecorder.AudioSource.MIC)
-                                    setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                                    setOutputFile(currentAudio!!.absolutePath)
-                                    prepare()
-                                    start()
-                                }
+                        recorder = MediaRecorder(this)
+                        recorder!!.apply {
+                            setAudioSource(MediaRecorder.AudioSource.MIC)
+                            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                            setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                            setAudioChannels(1)
+                            setAudioSamplingRate(48000)
+                            setAudioEncodingBitRate(96000)
+                            setOutputFile(currentAudio!!.absolutePath)
+                            prepare()
+                            start()
+                        }
                         recordButton.text = "■ Остановить запись"
                     } catch (_: Exception) {
                         recorder?.release()
                         recorder = null
+                        currentAudio?.delete()
+                        currentAudio = null
                         toast("Микрофон недоступен. Введите текст")
                     }
                 }
             else {
-                runCatching { recorder?.stop() }
+                val stopped = runCatching { recorder?.stop() }.isSuccess
                 recorder?.release()
                 recorder = null
                 recordButton.text = "● Записать заново"
-                toast("Голосовой источник сохранён локально")
+                if (!stopped || (currentAudio?.length() ?: 0L) == 0L) {
+                    currentAudio?.delete()
+                    currentAudio = null
+                    toast("Запись слишком короткая. Попробуйте ещё раз.")
+                } else toast("Аудио готово. Сохраните источник, чтобы оставить запись.")
             }
         }
         form.addView(recordButton)
+        form.addView(
+            button("Прослушать запись") {
+                val audio = currentAudio
+                if (audio == null || recorder != null) toast("Сначала завершите запись")
+                else listen(audio)
+            }
+        )
         form.addView(
             button("Расшифровать голос · OpenAI") {
                 val f = currentAudio
@@ -1085,7 +1134,22 @@ class MainActivity : ComponentActivity() {
                     ) { key, _ ->
                         runJob("Расшифровка…") {
                             val answer = withContext(Dispatchers.IO) { Cloud.transcribe(key, f) }
-                            note.setText(answer)
+                            val review =
+                                column().apply { setPadding(dp(20), dp(8), dp(20), dp(12)) }
+                            review.addView(button("Слушать оригинал") { listen(f) })
+                            val transcript = input(review, "Сверьте слова с записью", answer, true)
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Проверить расшифровку")
+                                .setView(ScrollView(this@MainActivity).apply { addView(review) })
+                                .setNegativeButton("Отмена", null)
+                                .setPositiveButton("Добавить к заметке") { _, _ ->
+                                    val words = transcript.text.toString().trim()
+                                    if (words.isNotEmpty()) {
+                                        if (note.text.isNotBlank()) note.append("\n")
+                                        note.append(words)
+                                    }
+                                }
+                                .show()
                         }
                     }
             }
@@ -1093,18 +1157,32 @@ class MainActivity : ComponentActivity() {
         form.addView(button("Прикрепить фото инструкции") { pickPhoto.launch("image/*") })
         form.addView(
             button("Предложить черновик · OpenAI") {
+                if (recorder != null) {
+                    toast("Сначала завершите запись")
+                    return@button
+                }
                 val content = note.text.toString()
                 val photo = currentPhoto
                 consent(
                     "Будет отправлен только текст ниже и выбранное фото (если разрешите). Остальная история не отправляется.\n\n$content",
                     photo != null,
                 ) { key, includePhoto ->
+                    if (content.isBlank() && !includePhoto) {
+                        toast("Добавьте текст или выберите фото для отправки")
+                        return@consent
+                    }
                     runJob("Подготовка черновика…") {
                         val answer =
                             withContext(Dispatchers.IO) {
                                 Cloud.draft(key, content, if (includePhoto) photo else null)
                             }
-                        draftReview(answer, content, photo, currentAudio)
+                        draftReview(
+                            answer,
+                            content,
+                            photo,
+                            currentAudio,
+                            onApproved = { recapDialog?.dismiss() },
+                        )
                     }
                 }
             }
@@ -1140,6 +1218,7 @@ class MainActivity : ComponentActivity() {
                 draftReview("", note.text.toString(), currentPhoto, currentAudio, r.getString("id"))
             }
         }
+        recapDialog = dialog
         dialog.setOnDismissListener {
             runCatching { recorder?.stop() }
             recorder?.release()
@@ -1168,6 +1247,7 @@ class MainActivity : ComponentActivity() {
         photo: File?,
         audio: File?,
         sourceId: String? = null,
+        onApproved: (() -> Unit)? = null,
     ) {
         val form = column().apply { setPadding(dp(20), dp(8), dp(20), dp(16)) }
         form.addView(text("НЕПРОВЕРЕННЫЙ ЧЕРНОВИК · НЕ СОХРАНЁН", 11f, teal, true))
@@ -1189,8 +1269,12 @@ class MainActivity : ComponentActivity() {
         )
         form.addView(
             button("Прочитать черновик вслух") {
-                tts?.language = Locale("ru")
-                tts?.speak(
+                val engine = tts
+                if (engine == null || engine.setLanguage(Locale.forLanguageTag("ru")) < 0) {
+                    toast("Русский голос недоступен. Проверьте синтез речи в Android.")
+                    return@button
+                }
+                engine.speak(
                     edit.text.toString(),
                     android.speech.tts.TextToSpeech.QUEUE_FLUSH,
                     null,
@@ -1222,11 +1306,15 @@ class MainActivity : ComponentActivity() {
                             .put("sourceId", id)
                             .put("source", "Утверждено пользователем · срок не указан")
                     )
+                onApproved?.invoke()
                 render()
             }
             .create()
             .apply {
-                setOnDismissListener { store.purgeUnusedMedia() }
+                setOnDismissListener {
+                    tts?.stop()
+                    if (sourceId != null) store.purgeUnusedMedia()
+                }
                 show()
             }
     }
@@ -1426,7 +1514,7 @@ class MainActivity : ComponentActivity() {
             AlertDialog.Builder(this)
                 .setTitle("Health Connect недоступен")
                 .setMessage(
-                    "Установите или обновите Health Connect на совместимом устройстве. Сон, шаги и движение можно записать вручную. Наличие WHOOP и других данных зависит от того, что исходное приложение действительно передаёт."
+                    "Проверьте Health Connect в настройках Android и обновления системы. Сон, шаги и движение можно записать вручную. Наличие WHOOP и других данных зависит от того, что исходное приложение действительно передаёт."
                 )
                 .setPositiveButton("Понятно", null)
                 .show()

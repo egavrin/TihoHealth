@@ -3,19 +3,19 @@
 set -eu
 [[ "${ANDROID_SERIAL:-}" == emulator-* ]] || { echo "Set ANDROID_SERIAL to your disposable emulator"; exit 1; }
 [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || exit 2
-export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
-jar="$ANDROID_HOME/platforms/android-35/android.jar"
+export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+jar="$ANDROID_HOME/platforms/android-37.0/android.jar"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/classes"
 javac --release 17 -classpath "$jar" -d "$tmp/classes" qa/Writer.java
-d8 --min-api 34 --lib "$jar" --output "$tmp" "$tmp"/classes/qa/tiho/*.class
+d8 --min-api 36 --lib "$jar" --output "$tmp" "$tmp"/classes/qa/tiho/*.class
 keytool -genkeypair -alias qa -keyalg RSA -keystore "$tmp/key" -storepass disposable -dname CN=Fixture -validity 1
 for origin in alpha beta; do
   pkg=qa.tiho.$origin
   cat >"$tmp/AndroidManifest.xml" <<XML
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$pkg">
- <uses-sdk android:minSdkVersion="35" android:targetSdkVersion="35"/>
+ <uses-sdk android:minSdkVersion="36" android:targetSdkVersion="37"/>
  <uses-permission android:name="android.permission.health.WRITE_STEPS"/>
  <uses-permission android:name="android.permission.health.WRITE_SLEEP"/>
  <uses-permission android:name="android.permission.health.WRITE_EXERCISE"/>

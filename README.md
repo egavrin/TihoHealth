@@ -6,7 +6,7 @@
 не нужны регистрация, интернет и ключ API.
 
 [Скачать APK](https://github.com/egavrin/TihoHealth/releases/latest) ·
-[Проверки и ограничения](docs/TESTING.md) ·
+[Проверки и ограничения](docs/ANDROID17.md) ·
 [Как участвовать](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 <p>
@@ -21,7 +21,13 @@
 
 ## Установка и первые шаги
 
-1. На Android 9 или новее откройте [последний выпуск](https://github.com/egavrin/TihoHealth/releases/latest).
+С версии 0.2.0 требуется **Android 16 (API 36) или новее**. Целевая
+версия — Android 17 (API 37). На более старых устройствах остаётся доступен
+[архивный выпуск 0.1.1](https://github.com/egavrin/TihoHealth/releases/tag/v0.1.1).
+Не удаляйте приложение ради смены версии. Сначала сохраните экспорт.
+
+
+1. На Android 16 или новее откройте [последний выпуск](https://github.com/egavrin/TihoHealth/releases/latest).
    Скачайте файл с расширением APK. Для проверки файла сравните его SHA-256
    с суммой в описании выпуска.
 2. Откройте APK, при необходимости разрешите установку из этого источника
@@ -68,10 +74,13 @@ AI выключен до подключения. В «Настройки → Н�
 
 Запросы идут напрямую в OpenAI и могут стоить денег. Перед отправкой проверьте
 текст или запись. Передача фото требует отдельного выбора. Для расшифровки
-отправляется запись целиком. Ответ может содержать ошибки. Сверяйте его с источником.
+отправляется запись целиком (до 25 МБ). После расшифровки можно прослушать
+оригинал, проверить слова и добавить их к уже написанному тексту. Отмена
+оставляет заметку без изменений. Для составления черновика нужен отдельный
+запрос. Проверьте состояние флажка фото перед отправкой. Ответ может
+содержать ошибки даже при уверенной формулировке. Сверяйте его с источником.
 Озвучивание зависит от настроенного в Android синтезатора речи и его сетевых настроек.
-Обновления запрашиваются у GitHub. Открытие вложения во внешнем приложении
-даёт этому приложению доступ к выбранному файлу.
+Обновления запрашиваются у GitHub. Фото и аудиозаписи можно открывать внутри «Тихо».
 
 ## Границы первой версии
 
@@ -84,16 +93,16 @@ AI выключен до подключения. В «Настройки → Н�
 
 ## Build and contribute
 
-Use JDK 17, Android SDK platform 35 and Build Tools 35.0.0 with ANDROID_HOME set.
-The Gradle wrapper downloads Gradle 8.9. On Windows substitute gradlew.bat.
+Use JDK 17, Android SDK platform 37.0 and Build Tools 36.0.0 with ANDROID_HOME set.
+The Gradle wrapper downloads Gradle 9.3.1. On Windows substitute gradlew.bat.
 
 ```sh
 bash gradlew --no-daemon assembleDebug lintDebug assembleRelease
 bash gradlew installDebug
 ```
 
-Use a disposable emulator for tests. Debug and release use different signatures.
-See [testing](docs/TESTING.md), [contribution guide](CONTRIBUTING.md),
+Use a disposable Android 16 or 17 emulator for tests. Debug and release use different signatures.
+See [testing](docs/ANDROID17.md), [contribution guide](CONTRIBUTING.md),
 [release process](docs/RELEASE.md) and [prioritized backlog](docs/BACKLOG.md).
 [Alphy](https://github.com/egavrin/Alphy) informed the credential and update
 workflows. The Android application is an independent implementation.

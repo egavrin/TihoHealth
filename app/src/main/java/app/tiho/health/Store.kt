@@ -40,7 +40,7 @@ class Store(val context: Context) {
                 .asSequence()
                 .filter { it != "modifiedAt" }
                 .sorted()
-                .map { it to r.opt(it).toString() }
+                .map { it to (r.opt(it)?.toString() ?: "null") }
                 .toList()
         if (previous != null && content(previous) == content(record)) return
         record.put("modifiedAt", Instant.now().toString())

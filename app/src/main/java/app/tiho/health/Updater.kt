@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.widget.ProgressBar
 import androidx.core.content.FileProvider
+import androidx.lifecycle.lifecycleScope
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -14,7 +15,13 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 
 class Updater(private val activity: MainActivity) {
-    private val scope = CoroutineScope(Dispatchers.Main)
+    private val scope = activity.lifecycleScope
+
+    private fun version(label: String): List<Int>? {
+        val parts = label.removePrefix("v").split(".")
+        if (parts.size != 3) return null
+        return parts.map { part -> part.toIntOrNull()?.takeIf { it >= 0 } ?: return null }
+    }
 
     fun check() {
         activity.runJob("Проверка GitHub Releases…") {
@@ -33,6 +40,19 @@ class Updater(private val activity: MainActivity) {
                         c.disconnect()
                     }
                 }
+            val offered = version(release.getString("tag_name"))
+            val current = version(BuildConfig.VERSION_NAME)
+            if (offered != null && current != null) {
+                val difference = offered.indices.firstOrNull { offered[it] != current[it] }
+                if (difference == null || offered[difference] < current[difference]) {
+                    AlertDialog.Builder(activity)
+                        .setTitle("Тихо ${BuildConfig.VERSION_NAME}")
+                        .setMessage("Установлена актуальная версия.")
+                        .setPositiveButton("Закрыть", null)
+                        .show()
+                    return@runJob
+                }
+            }
             val assets = release.getJSONArray("assets")
             val apk =
                 (0 until assets.length())
@@ -112,6 +132,9 @@ class Updater(private val activity: MainActivity) {
                 verify(file)
                 dialog.dismiss()
                 install(file)
+            } catch (e: CancellationException) {
+                dialog.dismiss()
+                throw e
             } catch (e: Exception) {
                 dialog.dismiss()
                 AlertDialog.Builder(activity)
@@ -132,6 +155,12 @@ class Updater(private val activity: MainActivity) {
         val installed =
             pm.getPackageInfo(activity.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
         check(candidate.packageName == activity.packageName) { "Другой пакет приложения" }
+        check(
+            (candidate.applicationInfo?.minSdkVersion ?: Int.MAX_VALUE) <=
+                android.os.Build.VERSION.SDK_INT
+        ) {
+            "Для этого выпуска нужна более новая версия Android."
+        }
         check(candidate.longVersionCode > installed.longVersionCode) {
             "Установлена эта или более новая версия"
         }

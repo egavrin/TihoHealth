@@ -1,10 +1,10 @@
 # Working on Тихо
 
 Read README and CONTRIBUTING first. Pick one scoped issue from docs/BACKLOG.md.
-Reproduce with synthetic data on a disposable emulator. Read docs/TESTING.md
+Reproduce with synthetic data on a disposable emulator. Read docs/ANDROID17.md
 before behavior changes, docs/SOURCES.md for integrations and docs/RELEASE.md
 for packaging. Run `bash gradlew --no-daemon assembleDebug lintDebug assembleRelease`
-with JDK 17 and SDK 35. Record the revision, inputs, commands, expected and
+with JDK 17 and SDK 37.0 (Build Tools 36.0.0). Record the revision, inputs, commands, expected and
 observed results. Inspect both narrow and expanded layouts after UI edits.
 
 Keep records and scheduling local. Only explicit user actions may cross a

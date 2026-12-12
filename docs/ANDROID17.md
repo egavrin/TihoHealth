@@ -1,0 +1,58 @@
+# Android 16 and 17 verification · 0.2.0
+
+The minimum is Android 16 (API 36). Compile and target Android 17 (API 37).
+Use JDK 17, Android Gradle Plugin 9.1.1, Gradle 9.3.1 and the stable Health
+Connect 1.1.0 client. The older release and its historical test report remain
+available under the v0.1.1 tag.
+
+## Build and compatibility
+
+```sh
+sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
+bash gradlew --no-daemon assembleDebug lintDebug assembleRelease
+aapt dump badging Tiho-0.2.0.apk
+apksigner verify --verbose --print-certs Tiho-0.2.0.apk
+```
+
+Use disposable guests with synthetic records only. Select each with
+ANDROID_SERIAL. Use matching test signatures for both builds or download
+the two signed release assets. Never request a release key from a contributor.
+
+1. On API 35 run `adb install --no-incremental -r Tiho-0.2.0.apk` with 0.1.1
+   already installed. Expect INSTALL_FAILED_OLDER_SDK, leaving 0.1.1 intact.
+2. On API 36 install 0.1.1. Create a fictional check-in and a future visit.
+   Inspect `adb shell dumpsys alarm` for the app's ReminderReceiver. Install
+   0.2.0 with -r, then check the timeline and alarm. Check for updates from
+   Settings. A current version should not download itself.
+3. On API 37 install 0.2.0. Launch with
+   `adb shell am start -n app.tiho.health/.MainActivity`. Test narrow and wide
+   layouts using `adb shell wm size 2100x2100` and `adb shell wm size reset`.
+   Use `bash qa/writers.sh` on an isolated emulator for duplicate sources.
+   Open Health Connect from Settings, grant the three read permissions and
+   compare daily totals to the Android data sources screen.
+
+## Optional live test
+
+Skip this section unless the credential owner explicitly authorizes paid
+requests. Never use a real medical record. Enter a dedicated credential in
+the app's masked field, never in code, CI, screenshots or command arguments.
+Use a disposable phone or emulator. No development key belongs in the APK.
+
+- Record the fictional phrase «Врач попросил записаться на повторный приём
+  после получения результата. Срок не указан». Test with a short synthetic
+  recording and a second voice. Live recognition is nondeterministic. Compare
+  the words, condition and absence of a deadline, not punctuation.
+- Write a separate observation before requesting transcription. Inspect the
+  audio consent dialog. Cancel a returned transcript and check the observation
+  remains unchanged. On a second pass edit the transcript and append it to
+  the observation. Listen to the local recording before accepting the words.
+- Attach a synthetic instruction sheet with an illegible date. Verify the photo
+  opt-in is off initially. Generate a text-only draft first, cancel, then
+  explicitly include the photo and try again. Review the source, uncertainty
+  and lack of an invented deadline. Only approval should add a waiting task.
+- Follow the link from the task to the original source. Open the attachment
+  and play audio inside the app. Export a ZIP to a private test directory and
+  verify that it contains only records and approved attachments.
+- Remove the credential, restart and confirm the disconnected state. Destroy
+  the disposable profile. Do not attach raw logs, API responses or exports to
+  public issues. Report any inaccuracies separately from transport failures.

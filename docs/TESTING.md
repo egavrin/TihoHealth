@@ -1,4 +1,7 @@
-# Synthetic acceptance · 0.1.1
+# Synthetic acceptance · 0.1.1 (archived)
+
+Use the v0.1.1 tag for the historical API 35 / API 30 procedure below.
+The 0.2 series targets Android 17 and requires Android 16 or newer.
 
 The tested APK is identified by SHA-256
 `968505df198bc5975382e39e75715b2405b2acfdc192a41646b7cae0493fa4bd`.

@@ -5,9 +5,9 @@ Keep one protected signing identity and an independently secured recovery copy.
 Loss of that identity prevents upgrading existing installations.
 
 1. Review the diff, merged manifest, dependencies, screenshots and docs.
-   Run the commands in CONTRIBUTING.md and complete docs/TESTING.md.
+   Run the commands in CONTRIBUTING.md and complete docs/ANDROID17.md.
 2. Increment both version fields in app/build.gradle.kts. Build on a clean
-   checkout with JDK 17 and SDK 35 using `bash gradlew clean assembleRelease`.
+   checkout with JDK 17 and SDK 37.0 (Build Tools 36.0.0) using `bash gradlew clean assembleRelease`.
 3. With Android Build Tools on PATH, run the following locally. Use an interactive
    password prompt or a protected secret provider. Never put passwords on the
    command line, in source, in an artifact or in CI logs.
