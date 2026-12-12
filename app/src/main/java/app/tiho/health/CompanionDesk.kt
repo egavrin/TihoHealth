@@ -58,7 +58,7 @@ class CompanionDesk(private val a: MainActivity) {
         }
     }
 
-    fun askAboutLab(line: String) {
+    fun askAboutLab(line: String, labId: String) {
         val question =
             "Какие вопросы задать врачу о динамике, питании, нагрузках и необходимости повторного обследования?"
         AlertDialog.Builder(a)
@@ -87,6 +87,8 @@ class CompanionDesk(private val a: MainActivity) {
                                     JSONObject()
                                         .put("kind", "journal")
                                         .put("title", "Вопросы врачу")
+                                        .put("careQuestion", true)
+                                        .put("labId", labId)
                                         .put("source", "Черновик AI · проверьте с врачом")
                                         .put("note", line + "\n" + response)
                                 )

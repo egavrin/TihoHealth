@@ -50,13 +50,47 @@ class Store(val context: Context) {
         Reminders.schedule(context, record)
     }
 
-    fun remove(id: String) {
-        records().find { it.optString("id") == id }?.let { Reminders.cancel(context, it) }
-        data.put("records", JSONArray(records().filter { it.optString("id") != id }))
+    /** One atomic file replacement for an approved set of new lab values or notes. */
+    fun appendReviewed(entries: List<JSONObject>) {
+        require(entries.all { !it.has("id") && it.optString("kind") in setOf("lab", "journal") })
+        val previous = data
+        val now = Instant.now().toString()
+        val fresh =
+            entries.map {
+                JSONObject(it.toString())
+                    .put("id", UUID.randomUUID().toString())
+                    .put("date", LocalDate.now().toString())
+                    .put("modifiedAt", now)
+            }
+        data = JSONObject(previous.toString()).put("records", JSONArray(records() + fresh))
+        try {
+            save()
+        } catch (e: Exception) {
+            data = previous
+            throw e
+        }
+    }
+
+    fun remove(id: String) = removeGroup(setOf(id))
+
+    fun removeGroup(ids: Set<String>) {
+        val before = records()
+        val removed = before.filter { it.optString("id") in ids }
+        if (removed.isEmpty()) return
+        val previous = data
+        data =
+            JSONObject(previous.toString())
+                .put("records", JSONArray(before.filterNot { it.optString("id") in ids }))
         val deleted = data.optJSONArray("deletedIds") ?: JSONArray()
-        deleted.put(id)
+        removed.forEach { deleted.put(it.getString("id")) }
         data.put("deletedIds", deleted)
-        save()
+        try {
+            save()
+        } catch (e: Exception) {
+            data = previous
+            throw e
+        }
+        removed.filter { it.optString("kind") == "visit" }.forEach { Reminders.cancel(context, it) }
         purgeUnusedMedia()
     }
 

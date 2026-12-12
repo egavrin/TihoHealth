@@ -1,3 +1,7 @@
+# Android 16 and 17 verification · 0.5.0
+
+Install the signed APK over 0.4.0. Verify a pre-existing visit, reminder and older brief. Use fictional documents only. From Android Sharesheet share a PDF with two text rows, a scan, a two-file group and a repeat. Cover cold and warm launches, offline mode, unknown sender, cancellation and an unreadable attachment. Verify no additional storage permission. Confirm that only accepted values appear after restart, a manually edited value survives a window resize, a birthday is never used as the measurement date, and the selected source is the correct file. Verify exported links and removal. Use [document behavior](LABS.md) as the checklist. Physical folding and third-party mail apps require device testing.
+
 # Android 16 and 17 verification · 0.4.0
 
 Build with `bash gradlew --no-daemon assembleDebug lintDebug assembleRelease`. Install the signed release over 0.3.1 with `adb install --no-incremental -r Tiho-0.4.0.apk`. Check that previous notes and alarms survive. On API 36 exercise voice, gallery, local code matching and PDF review using synthetic fixtures. On API 37 check wide layout and camera handoff without a key. See [assistant](ASSISTANT.md) for expected behavior.

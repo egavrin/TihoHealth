@@ -15,6 +15,7 @@ import android.view.*
 import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import java.io.File
 import java.time.*
@@ -28,6 +29,9 @@ class MainActivity : ComponentActivity() {
     lateinit var store: Store
     private lateinit var body: LinearLayout
     val labs = Labs(this)
+    internal val documentState by viewModels<DocumentState>()
+    internal val inbox = DocumentInbox(this)
+    internal val history = CareHistory(this)
     internal val assistant = CompanionDesk(this)
 
     fun speakAnswer(value: String) {
@@ -135,6 +139,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        page = savedInstanceState?.getInt("page") ?: 0
         store = Store(this)
         store.purgeUnusedMedia()
         val lightBars =
@@ -143,7 +148,8 @@ class MainActivity : ComponentActivity() {
         tts = android.speech.tts.TextToSpeech(this) {}
         render()
         window.insetsController?.setSystemBarsAppearance(lightBars, lightBars)
-        if (intent.action == "app.tiho.health.WEEK") Insights.show(this, 7)
+        if (savedInstanceState == null) handleEntry(intent, initialCaller)
+        else documentState.restore(this)
         if (savedInstanceState?.getBoolean("deskOpen") == true) assistant.restore()
         if (intent.action == "android.intent.action.VIEW_PERMISSION_USAGE")
             AlertDialog.Builder(this)
@@ -155,9 +161,28 @@ class MainActivity : ComponentActivity() {
                 .show()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleEntry(intent, currentCaller)
+    }
+
+    private fun handleEntry(incoming: Intent, sender: ComponentCaller) {
+        when (incoming.action) {
+            "app.tiho.health.WEEK" -> Insights.show(this, 7)
+            Intent.ACTION_SEND,
+            Intent.ACTION_SEND_MULTIPLE -> {
+                page = 2
+                render()
+                inbox.receive(incoming, sender)
+                setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+            }
+        }
+    }
+
     private var playback: AlertDialog? = null
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("page", page)
         outState.putBoolean("deskOpen", assistant.isOpen())
         super.onSaveInstanceState(outState)
     }
@@ -278,26 +303,30 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, s, Toast.LENGTH_LONG).show()
     }
 
-    fun runJob(message: String, job: suspend () -> Unit) {
+    fun runJob(message: String, cancellable: Boolean = false, job: suspend () -> Unit) {
         val dialog = AlertDialog.Builder(this).setMessage(message).setCancelable(false).create()
+        var task: Job? = null
+        if (cancellable)
+            dialog.setButton(AlertDialog.BUTTON_NEGATIVE, "Отмена") { _, _ -> task?.cancel() }
         dialog.show()
-        lifecycleScope.launch {
-            try {
-                job()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: ApiFailure) {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Запрос не выполнен")
-                    .setMessage(e.message)
-                    .setPositiveButton("Понятно", null)
-                    .show()
-            } catch (e: Exception) {
-                toast(e.message ?: "Не удалось выполнить действие")
-            } finally {
-                dialog.dismiss()
+        task =
+            lifecycleScope.launch {
+                try {
+                    job()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ApiFailure) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Запрос не выполнен")
+                        .setMessage(e.message)
+                        .setPositiveButton("Понятно", null)
+                        .show()
+                } catch (e: Exception) {
+                    toast(e.message ?: "Не удалось выполнить действие")
+                } finally {
+                    dialog.dismiss()
+                }
             }
-        }
     }
 
     internal fun askPermission(name: String, action: () -> Unit) {
@@ -332,7 +361,7 @@ class MainActivity : ComponentActivity() {
             "stress" to "Напряжение",
             "energy" to "Энергия",
             "lab" to "Анализ",
-            "labSource" to "Бланк анализа",
+            "labSource" to "Документ",
         )[kind] ?: kind
 
     private fun visibleNote(r: JSONObject) =
@@ -350,19 +379,26 @@ class MainActivity : ComponentActivity() {
     private fun enabled(domain: String) = prefs.getBoolean(domain, true)
 
     private fun domain(r: JSONObject) =
-        when (r.optString("kind")) {
-            "mood",
-            "journal",
-            "energy",
-            "stress",
-            "practice" -> "mind"
-            "sleep",
-            "steps",
-            "activity" -> "movement"
-            "meal",
-            "routine" -> "food"
-            else -> "care"
-        }
+        if (
+            r.optBoolean("careBrief") ||
+                r.optBoolean("careQuestion") ||
+                r.optBoolean("documentNote")
+        )
+            "care"
+        else
+            when (r.optString("kind")) {
+                "mood",
+                "journal",
+                "energy",
+                "stress",
+                "practice" -> "mind"
+                "sleep",
+                "steps",
+                "activity" -> "movement"
+                "meal",
+                "routine" -> "food"
+                else -> "care"
+            }
 
     private fun render() {
         val root = column().apply { setBackgroundColor(cream) }
@@ -492,7 +528,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     when {
                         elapsed != null -> detail(elapsed)
-                        next != null -> brief()
+                        next != null -> history.brief(next)
                         else -> chooseEntry()
                     }
                 }
@@ -1005,6 +1041,75 @@ class MainActivity : ComponentActivity() {
                 .setView(ScrollView(this).apply { addView(content) })
                 .setNegativeButton("Закрыть", null)
                 .create()
+        if (r.optString("kind") == "visit") {
+            content.addView(
+                button("Заметка к визиту", true) {
+                    d.dismiss()
+                    history.brief(r)
+                }
+            )
+            store
+                .records()
+                .filter { it.optString("visitId") == r.optString("id") }
+                .asReversed()
+                .take(4)
+                .forEach { related ->
+                    content.addView(
+                        button(
+                            "Открыть · ${related.optString("title")} · ${dateLabel(related.optString("date"))}"
+                        ) {
+                            d.dismiss()
+                            detail(related)
+                        }
+                    )
+                }
+        }
+        for ((field, label) in listOf("visitId" to "К визиту", "labId" to "Связанный показатель")) {
+            r.optString(field)
+                .takeIf { it.isNotBlank() }
+                ?.let { linked ->
+                    content.addView(
+                        button(label) {
+                            store
+                                .records()
+                                .find { it.optString("id") == linked }
+                                ?.let {
+                                    d.dismiss()
+                                    detail(it)
+                                } ?: toast("Связанная запись удалена")
+                        }
+                    )
+                }
+        }
+        r.optJSONArray("relatedIds")?.let { refs ->
+            val records = store.records().associateBy { it.getString("id") }
+            val related =
+                (0 until refs.length())
+                    .mapNotNull { records[refs.optString(it)] }
+                    .filter { it.getString("id") != r.optString("visitId") }
+            if (related.isNotEmpty())
+                content.addView(
+                    button("Исходные записи · ${related.size}") {
+                        AlertDialog.Builder(this)
+                            .setTitle("Источники заметки")
+                            .setItems(
+                                related
+                                    .map { it.optString("title") + " · " + recordedDate(it) }
+                                    .toTypedArray()
+                            ) { _, index ->
+                                store
+                                    .records()
+                                    .find { it.getString("id") == related[index].getString("id") }
+                                    ?.let {
+                                        d.dismiss()
+                                        detail(it)
+                                    } ?: toast("Источник удалён")
+                            }
+                            .setNegativeButton("Закрыть", null)
+                            .show()
+                    }
+                )
+        }
         if (r.optString("kind") in listOf("task", "result", "visit"))
             content.addView(
                 button(
@@ -1140,7 +1245,7 @@ class MainActivity : ComponentActivity() {
         section(body, "Забота без спешки", "Встречи, источники и следующие шаги")
         val labActions = row()
         labActions.addView(
-            button("Загрузить анализ", true) { labs.importDocument() },
+            button("PDF или фото", true) { labs.importDocument() },
             LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) },
         )
         labActions.addView(
@@ -1148,6 +1253,7 @@ class MainActivity : ComponentActivity() {
             LinearLayout.LayoutParams(0, -2, 1f),
         )
         body.addView(labActions)
+        body.addView(button("История заботы · поиск") { history.show() })
         card(body, pale) {
             addView(text("На встречу — с ясностью", 25f, ink, true))
             addView(
@@ -1157,7 +1263,7 @@ class MainActivity : ComponentActivity() {
                     muted,
                 )
             )
-            addView(button("Подготовить краткую заметку", true) { brief() })
+            addView(button("Подготовить краткую заметку", true) { history.brief() })
             addView(button("+ Запланировать визит") { editor("visit") })
         }
         body.addView(button("После визита · текст, голос, фото", true) { recap() })
@@ -1166,51 +1272,6 @@ class MainActivity : ComponentActivity() {
             .filter { domain(it) == "care" }
             .sortedByDescending { it.optString("date") }
             .forEach { recordCard(body, it) }
-    }
-
-    private fun brief() {
-        val observations =
-            store
-                .records()
-                .filter {
-                    it.optString("source", "Ручная запись").startsWith("Ручная") &&
-                        it.optString("kind") in listOf("mood", "journal", "sleep", "activity")
-                }
-                .takeLast(6)
-                .joinToString("\n") {
-                    "${it.optString("date")}: ${it.optString("title")} ${it.optString("value")} ${it.optString("unit")} ${it.optString("note")}"
-                }
-        val devices =
-            store
-                .records()
-                .filter { it.optString("source").startsWith("Health Connect") }
-                .takeLast(6)
-                .joinToString("\n") {
-                    "${it.optString("date")}: ${it.optString("value")} ${it.optString("unit")} (${it.optString("source")})"
-                }
-        val form = column().apply { setPadding(dp(20), dp(8), dp(20), dp(16)) }
-        val edit =
-            input(
-                form,
-                "Редактируемая заметка",
-                "МОИ НАБЛЮДЕНИЯ\n${observations.ifBlank { "Нет записей" }}\n\nПОКАЗАНИЯ УСТРОЙСТВ\n${devices.ifBlank { "Нет показаний" }}\n\nСЛОВА ВРАЧА\nДобавьте точную цитату и источник\n\nМОИ ВОПРОСЫ\n",
-                true,
-            )
-        AlertDialog.Builder(this)
-            .setTitle("Кратко к визиту")
-            .setView(ScrollView(this).apply { addView(form) })
-            .setNegativeButton("Отмена", null)
-            .setPositiveButton("Сохранить") { _, _ ->
-                store.put(
-                    JSONObject()
-                        .put("kind", "journal")
-                        .put("title", "Заметка к визиту")
-                        .put("note", edit.text.toString())
-                        .put("source", "Отредактировано пользователем")
-                )
-                render()
-            }
-            .show()
     }
 
     private fun recap() {
@@ -1507,6 +1568,8 @@ class MainActivity : ComponentActivity() {
     private fun settings() {
         section(body, "Ваше пространство", "Всё дополнительное — по вашему выбору")
         body.addView(button("Память и сводки помощника") { assistant.preferences() })
+        if (labs.hasAutomatic())
+            body.addView(button("Автораспознавание документов") { labs.automaticSettings() })
         card(body) {
             addView(text("Подключения", 20f, ink, true))
             addView(
@@ -1593,6 +1656,7 @@ class MainActivity : ComponentActivity() {
                         )
                         .setNegativeButton("Отмена", null)
                         .setPositiveButton("Удалить всё") { _, _ ->
+                            documentState.clearReview()
                             assistant.erase()
                             store.clear()
                             Vault(this@MainActivity).clear()
@@ -1668,7 +1732,11 @@ class MainActivity : ComponentActivity() {
         if (saved)
             builder.setNeutralButton("Удалить ключ") { _, _ ->
                 Vault(this).clear()
-                getSharedPreferences("assistant", 0).edit().remove("fastFood").apply()
+                getSharedPreferences("assistant", 0)
+                    .edit()
+                    .remove("fastFood")
+                    .remove("documentOrigins")
+                    .apply()
                 render()
             }
         val d = builder.create()
@@ -1707,7 +1775,11 @@ class MainActivity : ComponentActivity() {
                         if (!d.isShowing) return@launch
                         Vault(this@MainActivity).save(value)
                         if (saved)
-                            getSharedPreferences("assistant", 0).edit().remove("fastFood").apply()
+                            getSharedPreferences("assistant", 0)
+                                .edit()
+                                .remove("fastFood")
+                                .remove("documentOrigins")
+                                .apply()
                         d.dismiss()
                         if (connected != null) connected()
                         else {
