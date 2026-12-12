@@ -1488,15 +1488,24 @@ class CompanionDesk(private val a: MainActivity) {
                     else -> ask()
                 }
             }
-        val buttons = a.row()
-        if (!withAudio)
+        val buttons = a.row().apply { gravity = Gravity.CENTER_VERTICAL }
+        if (!withAudio) {
+            // Leave enough room for the primary verb at 200% font scale on the cover.
+            val microphone =
+                if (a.resources.configuration.fontScale > 1.35f) {
+                    a.iconAction("Голос", R.drawable.ic_talk) { record() }
+                        .apply { background = a.surface(Paper.faint, 25) }
+                } else {
+                    a.inkButton(a.button("Голос") { record() }, R.drawable.ic_talk).apply {
+                        setPadding(a.dp(9), a.dp(6), a.dp(9), a.dp(6))
+                        compoundDrawablePadding = a.dp(5)
+                    }
+                }
             buttons.addView(
-                a.inkButton(a.button("Голос") { record() }, R.drawable.ic_talk).apply {
-                    setPadding(a.dp(9), a.dp(6), a.dp(9), a.dp(6))
-                    compoundDrawablePadding = a.dp(5)
-                },
+                microphone,
                 LinearLayout.LayoutParams(-2, -2).apply { marginEnd = a.dp(7) },
             )
+        }
         buttons.addView(primary, LinearLayout.LayoutParams(0, -2, 1f))
         c.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = a.dp(10) })
         c.addView(contextHint)
