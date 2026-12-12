@@ -125,9 +125,9 @@ class MainActivity : ComponentActivity() {
         val lightBars =
             WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
                 WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(lightBars, lightBars)
         tts = android.speech.tts.TextToSpeech(this) {}
         render()
+        window.insetsController?.setSystemBarsAppearance(lightBars, lightBars)
         if (intent.action == "android.intent.action.VIEW_PERMISSION_USAGE")
             AlertDialog.Builder(this)
                 .setTitle("Конфиденциальность Health Connect")
