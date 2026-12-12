@@ -16,7 +16,12 @@ internal data class LocalIntake(
     val talkOnly: Boolean,
     val clarification: String? = null,
     val reflecting: Boolean = false,
+    val omitFromHistory: Boolean = false,
 ) {
+    // A completed answer has no pending choice. A clarification or partial plan is still a draft.
+    val replyOnly: Boolean
+        get() = notes.isEmpty() && reminder == null && clarification == null
+
     enum class Question {
         WEEK,
         PRIORITY,
@@ -147,7 +152,16 @@ internal data class LocalIntake(
             if (raw.isBlank()) return null
             if (raw.length > 5000)
                 return if (reflecting)
-                    LocalIntake(null, emptyList(), null, false, false, true, reflecting = true)
+                    LocalIntake(
+                        null,
+                        emptyList(),
+                        null,
+                        false,
+                        false,
+                        true,
+                        reflecting = true,
+                        omitFromHistory = true,
+                    )
                 else null
             val clean = raw.clean()
             val chat =
@@ -163,6 +177,7 @@ internal data class LocalIntake(
                     changed && !chat,
                     chat,
                     reflecting = reflecting,
+                    omitFromHistory = noAction.containsMatchIn(clean) || "без записей" in clean,
                 )
             fun clarify(reason: String) =
                 LocalIntake(null, emptyList(), null, tired, false, false, reason)

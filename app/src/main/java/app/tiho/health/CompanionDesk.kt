@@ -731,9 +731,10 @@ class CompanionDesk(private val a: MainActivity) {
 
     fun startVoice() {
         if (recorder != null) return
+        val fromDock = !isOpen()
         resumeClip = hasVoiceDraft() && captureReview.active
         open(false)
-        if (!audio.isFile) record()
+        if (!audio.isFile) record(returnToPage = fromDock)
     }
 
     private fun page(): DialoguePage {
@@ -750,14 +751,9 @@ class CompanionDesk(private val a: MainActivity) {
                     if (recorder != null) endRecording()
                     if (!activeMode && captureReview.active && !hasVoiceDraft()) {
                         val plan = captureReview.plan(state.read(false, "draft"))
-                        if (
-                            plan != null &&
-                                plan.question != null &&
-                                plan.reminder == null &&
-                                plan.notes.isEmpty() &&
-                                !plan.tired
-                        ) {
+                        if (plan?.replyOnly == true) {
                             captureReview.clear()
+                            reflecting = false
                             state.draft(false, "")
                         }
                     }
@@ -828,7 +824,7 @@ class CompanionDesk(private val a: MainActivity) {
         return saved
     }
 
-    private fun record(mode: VoiceDraft.Take = VoiceDraft.Take.NEW) {
+    private fun record(mode: VoiceDraft.Take = VoiceDraft.Take.NEW, returnToPage: Boolean = false) {
         if (recorder != null) return
         if (mode == VoiceDraft.Take.NEW && audio.exists()) {
             open(activeMode)
@@ -873,8 +869,9 @@ class CompanionDesk(private val a: MainActivity) {
                         },
                 ) {
                     endRecording(false)
-                    if (audio.exists() || state.read(food, "draft").isNotBlank() || food) open(food)
-                    else window.dismiss()
+                    // Cancel goes back to the surface that launched this take. Draft contents
+                    // don't identify that surface: a typed draft may predate a tap on the dock.
+                    if (returnToPage) window.dismiss() else open(food)
                 }
             } catch (e: Exception) {
                 if (recorder != null) endRecording(false)
@@ -1263,7 +1260,13 @@ class CompanionDesk(private val a: MainActivity) {
                 refresh = { open(false) },
                 remember = ::showMemory,
                 bottom = { footer = it },
-                answered = { if (sent) state.addLocalTurn(raw, it) },
+                answered = { answer ->
+                    if (sent) {
+                        temporaryTurn =
+                            if (!plan.omitFromHistory && state.addLocalTurn(raw, answer)) null
+                            else raw to answer
+                    }
+                },
                 commit = { id, items, request -> approveCapture(id, items, request) },
             )
         dialog.display("Диалог", view, ::skills, footer)

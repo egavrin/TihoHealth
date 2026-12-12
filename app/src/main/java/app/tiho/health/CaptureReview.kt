@@ -111,7 +111,7 @@ internal class CaptureReview(
             left.addView(transcript)
             val reply = LocalReply(a, focus, memory)
             reply.write(plan, left, right)
-            if (!proposing && plan.question != null && reply.summary.isNotBlank()) {
+            if (plan.replyOnly && reply.summary.isNotBlank()) {
                 answered(reply.summary)
             }
             if (proposing) {
