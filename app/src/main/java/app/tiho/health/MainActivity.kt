@@ -27,6 +27,21 @@ import org.json.*
 class MainActivity : ComponentActivity() {
     lateinit var store: Store
     private lateinit var body: LinearLayout
+    val labs = Labs(this)
+    internal val assistant = CompanionDesk(this)
+
+    fun speakAnswer(value: String) {
+        tts?.language = Locale.forLanguageTag("ru-RU")
+        tts?.speak(value.take(3900), android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "assistant")
+    }
+
+    fun refresh() = render()
+
+    fun withKey(action: (String) -> Unit) {
+        val key = Vault(this).read()
+        if (key != null) action(key) else aiSettings { Vault(this).read()?.let(action) }
+    }
+
     private var page = 0
     private val ink = Color.rgb(30, 58, 54)
     private val muted = Color.rgb(102, 119, 112)
@@ -128,6 +143,8 @@ class MainActivity : ComponentActivity() {
         tts = android.speech.tts.TextToSpeech(this) {}
         render()
         window.insetsController?.setSystemBarsAppearance(lightBars, lightBars)
+        if (intent.action == "app.tiho.health.WEEK") Insights.show(this, 7)
+        if (savedInstanceState?.getBoolean("deskOpen") == true) assistant.restore()
         if (intent.action == "android.intent.action.VIEW_PERMISSION_USAGE")
             AlertDialog.Builder(this)
                 .setTitle("Конфиденциальность Health Connect")
@@ -140,13 +157,19 @@ class MainActivity : ComponentActivity() {
 
     private var playback: AlertDialog? = null
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("deskOpen", assistant.isOpen())
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onStop() {
+        assistant.stopRecording()
         playback?.dismiss()
         tts?.stop()
         super.onStop()
     }
 
-    private fun listen(file: File) {
+    internal fun listen(file: File) {
         playback?.dismiss()
         val player = MediaPlayer()
         val dialog =
@@ -189,21 +212,21 @@ class MainActivity : ComponentActivity() {
 
     fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
-    private fun bg(color: Int, radius: Int = 24) =
+    internal fun bg(color: Int, radius: Int = 24) =
         GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(radius).toFloat()
         }
 
-    private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    internal fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-    private fun row() =
+    internal fun row() =
         LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-    private fun text(value: String, size: Float = 16f, color: Int = ink, bold: Boolean = false) =
+    internal fun text(value: String, size: Float = 16f, color: Int = ink, bold: Boolean = false) =
         TextView(this).apply {
             text = value
             textSize = size
@@ -213,7 +236,7 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(3), 0, dp(3))
         }
 
-    private fun button(label: String, solid: Boolean = false, action: () -> Unit) =
+    internal fun button(label: String, solid: Boolean = false, action: () -> Unit) =
         Button(this).apply {
             text = label
             isAllCaps = false
@@ -277,7 +300,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun askPermission(name: String, action: () -> Unit) {
+    internal fun askPermission(name: String, action: () -> Unit) {
         if (checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED) action()
         else {
             permissionAction = action
@@ -285,14 +308,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun dateLabel(date: String) =
+    internal fun dateLabel(date: String) =
         runCatching {
                 LocalDate.parse(date)
                     .format(DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("ru")))
             }
             .getOrDefault(date)
 
-    private fun kindLabel(kind: String) =
+    internal fun kindLabel(kind: String) =
         mapOf(
             "mood" to "Самочувствие",
             "journal" to "Дневник",
@@ -305,6 +328,11 @@ class MainActivity : ComponentActivity() {
             "source" to "Итоги визита",
             "task" to "Следующий шаг",
             "result" to "Результат",
+            "practice" to "Практика",
+            "stress" to "Напряжение",
+            "energy" to "Энергия",
+            "lab" to "Анализ",
+            "labSource" to "Бланк анализа",
         )[kind] ?: kind
 
     private fun visibleNote(r: JSONObject) =
@@ -324,7 +352,10 @@ class MainActivity : ComponentActivity() {
     private fun domain(r: JSONObject) =
         when (r.optString("kind")) {
             "mood",
-            "journal" -> "mind"
+            "journal",
+            "energy",
+            "stress",
+            "practice" -> "mind"
             "sleep",
             "steps",
             "activity" -> "movement"
@@ -417,6 +448,7 @@ class MainActivity : ComponentActivity() {
                 true,
             )
         )
+        assistant.shortcuts(body, enabled("food"))
         card(body, pale) {
             val heading = row()
             val words = column()
@@ -534,6 +566,7 @@ class MainActivity : ComponentActivity() {
                 LinearLayout.LayoutParams(0, dp(50), 1f),
             )
         body.addView(shortcuts)
+        body.addView(button("Динамика и закономерности") { Insights.show(this) })
         val wide = resources.configuration.screenWidthDp >= 650
         val columns =
             if (wide)
@@ -599,8 +632,7 @@ class MainActivity : ComponentActivity() {
                     text(
                         if (r.optString("kind") == "visit")
                             "Встреча: ${dateLabel(r.optString("date"))} · ${stateLabel(r.optString("state"))}"
-                        else
-                            "${kindLabel(r.optString("kind"))} · наблюдение ${dateLabel(r.optString("date"))}",
+                        else "${kindLabel(r.optString("kind"))} · ${recordedDate(r)}",
                         11f,
                         muted,
                     )
@@ -689,11 +721,20 @@ class MainActivity : ComponentActivity() {
         records.forEach { recordCard(body, it) }
     }
 
+    private fun recordedDate(r: JSONObject): String =
+        when (r.optString("kind")) {
+            "lab" ->
+                r.optString("resultDate").takeIf { it.isNotBlank() }?.let { dateLabel(it) }
+                    ?: "Дата не указана"
+            "labSource" -> "Загружено " + dateLabel(r.optString("date"))
+            else -> dateLabel(r.optString("date"))
+        }
+
     private fun recordCard(parent: LinearLayout, r: JSONObject) {
         card(parent) {
             addView(
                 text(
-                    "${kindLabel(r.optString("kind")).uppercase(Locale.forLanguageTag("ru"))}  ·  ${dateLabel(r.optString("date"))}",
+                    "${kindLabel(r.optString("kind")).uppercase(Locale.forLanguageTag("ru"))}  ·  ${recordedDate(r)}",
                     11f,
                     teal,
                     true,
@@ -737,7 +778,7 @@ class MainActivity : ComponentActivity() {
             .show()
     }
 
-    private fun input(
+    internal fun input(
         parent: LinearLayout,
         label: String,
         value: String = "",
@@ -757,7 +798,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun editor(kind: String, existing: JSONObject? = null) {
+    internal fun editor(kind: String, existing: JSONObject? = null) {
         val form = column().apply { setPadding(dp(20), dp(4), dp(20), dp(16)) }
         val defaults =
             mapOf(
@@ -905,7 +946,8 @@ class MainActivity : ComponentActivity() {
         dialog.show()
     }
 
-    private fun detail(r: JSONObject) {
+    fun detail(r: JSONObject) {
+        if (r.optString("kind") in setOf("lab", "labSource")) return labs.detail(r)
         val content = column().apply { setPadding(dp(20), dp(8), dp(20), dp(20)) }
         content.addView(
             text(
@@ -931,7 +973,11 @@ class MainActivity : ComponentActivity() {
             .forEach { (key, label) ->
                 if (r.optString(key).isNotBlank())
                     content.addView(
-                        button(label) {
+                        button(
+                            if (key == "photo" && r.optString("kind") == "meal")
+                                "Открыть фото блюда"
+                            else label
+                        ) {
                             val f = File(filesDir, "sources/${r.getString(key)}")
                             if (key == "audio") listen(f)
                             else {
@@ -1015,6 +1061,7 @@ class MainActivity : ComponentActivity() {
                     )
                     .setNegativeButton("Отмена", null)
                     .setPositiveButton("Удалить") { _, _ ->
+                        assistant.forgetPhoto(r.getString("id"))
                         store.remove(r.getString("id"))
                         d.dismiss()
                         render()
@@ -1025,7 +1072,7 @@ class MainActivity : ComponentActivity() {
         d.show()
     }
 
-    private fun repeatMeal(r: JSONObject) {
+    internal fun repeatMeal(r: JSONObject) {
         store.put(
             JSONObject(r.toString()).apply {
                 remove("id")
@@ -1056,6 +1103,24 @@ class MainActivity : ComponentActivity() {
                 .asReversed()
                 .filter { it.optString("kind") == "meal" }
                 .distinctBy { it.optString("title") }
+        c.addView(
+            button("Выбрать фото еды") {
+                dialog.dismiss()
+                assistant.gallery()
+            }
+        )
+        c.addView(
+            button("Код с упаковки") {
+                dialog.dismiss()
+                assistant.scan()
+            }
+        )
+        c.addView(
+            button("Описать блюдо или продолжить") {
+                dialog.dismiss()
+                assistant.open(true)
+            }
+        )
         if (meals.isNotEmpty()) c.addView(text("Добавить на сегодня", 15f, muted))
         meals.forEach { r ->
             c.addView(
@@ -1069,36 +1134,20 @@ class MainActivity : ComponentActivity() {
         dialog.show()
     }
 
-    private fun timer() {
-        val label =
-            text("02:00", 48f, teal, true).apply {
-                gravity = Gravity.CENTER
-                setPadding(dp(24), dp(36), dp(24), dp(36))
-            }
-        val dialog =
-            AlertDialog.Builder(this)
-                .setTitle("Тихая пауза")
-                .setMessage("Побудьте здесь. Дышите так, как удобно.")
-                .setView(label)
-                .setNegativeButton("Завершить", null)
-                .create()
-        val timer =
-            object : CountDownTimer(120000, 1000) {
-                override fun onTick(ms: Long) {
-                    label.text = "%02d:%02d".format(ms / 60000, (ms / 1000) % 60)
-                }
-
-                override fun onFinish() {
-                    label.text = "Готово"
-                }
-            }
-        dialog.setOnDismissListener { timer.cancel() }
-        dialog.show()
-        timer.start()
-    }
+    internal fun timer() = QuietPractice(this).show()
 
     private fun care() {
         section(body, "Забота без спешки", "Встречи, источники и следующие шаги")
+        val labActions = row()
+        labActions.addView(
+            button("Загрузить анализ", true) { labs.importDocument() },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) },
+        )
+        labActions.addView(
+            button("Мои анализы") { labs.show() },
+            LinearLayout.LayoutParams(0, -2, 1f),
+        )
+        body.addView(labActions)
         card(body, pale) {
             addView(text("На встречу — с ясностью", 25f, ink, true))
             addView(
@@ -1457,6 +1506,7 @@ class MainActivity : ComponentActivity() {
 
     private fun settings() {
         section(body, "Ваше пространство", "Всё дополнительное — по вашему выбору")
+        body.addView(button("Память и сводки помощника") { assistant.preferences() })
         card(body) {
             addView(text("Подключения", 20f, ink, true))
             addView(
@@ -1543,6 +1593,7 @@ class MainActivity : ComponentActivity() {
                         )
                         .setNegativeButton("Отмена", null)
                         .setPositiveButton("Удалить всё") { _, _ ->
+                            assistant.erase()
                             store.clear()
                             Vault(this@MainActivity).clear()
                             prefs.edit().clear().commit()
@@ -1617,6 +1668,7 @@ class MainActivity : ComponentActivity() {
         if (saved)
             builder.setNeutralButton("Удалить ключ") { _, _ ->
                 Vault(this).clear()
+                getSharedPreferences("assistant", 0).edit().remove("fastFood").apply()
                 render()
             }
         val d = builder.create()
@@ -1654,6 +1706,8 @@ class MainActivity : ComponentActivity() {
                         withContext(Dispatchers.IO) { Cloud.verify(value) }
                         if (!d.isShowing) return@launch
                         Vault(this@MainActivity).save(value)
+                        if (saved)
+                            getSharedPreferences("assistant", 0).edit().remove("fastFood").apply()
                         d.dismiss()
                         if (connected != null) connected()
                         else {

@@ -132,6 +132,8 @@ object Reminders {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
+        if (c.getSharedPreferences("assistant", 0).getBoolean("daily", false))
+            DailyBrief.schedule(c, true)
         Store(c).records().forEach { Reminders.schedule(c, it) }
     }
 }

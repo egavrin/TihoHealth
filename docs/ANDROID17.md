@@ -1,3 +1,7 @@
+# Android 16 and 17 verification · 0.4.0
+
+Build with `bash gradlew --no-daemon assembleDebug lintDebug assembleRelease`. Install the signed release over 0.3.1 with `adb install --no-incremental -r Tiho-0.4.0.apk`. Check that previous notes and alarms survive. On API 36 exercise voice, gallery, local code matching and PDF review using synthetic fixtures. On API 37 check wide layout and camera handoff without a key. See [assistant](ASSISTANT.md) for expected behavior.
+
 # Android 16 and 17 verification · 0.3.0
 
 The minimum is Android 16 (API 36). Compile and target Android 17 (API 37).
