@@ -2,6 +2,17 @@
 
 Read [the journeys and first-party research](JOURNEYS.md) first. The test is whether someone can leave a thought, correct the record or decide nothing needs doing, then carry on.
 
+## 0.11 · from a thought to its source
+
+[Study A · daily notebook](screens/log/concept-a.png) and [study B · conversation journal](screens/log/concept-b.png) are generated interface concepts, including the illustrative PDF. None of the text, observations or controls shown in a concept is an app result. Both use a lunch note, an upcoming appointment, a two-page file and missing sleep data. We selected A to give an upcoming visit and an unanswered question distinct positions. Keep B's time ordering in the conversation and its reachable action row above the keyboard.
+
+- The [ChatGPT dictation example](https://help.openai.com/en/articles/12168547-voice-dictation-faq) makes audio editable before Send. Use a distinct mic beside the text field. Omit the adjacent live voice mode. A read-only review of Alphy's Composer, VoiceControls and InlineVoiceWorkflowTest also showed why cancellation, an edited draft and a delayed result need separate checks. Use one editor with removable attachments and at least 48 dp targets. Retain native Views.
+- The [Day One Android example](https://dayoneapp.com/guides/tips-and-tutorials/audio-recording/) puts audio inside an attachment menu. Keep replay on the saved entry and give recording a direct path from each destination. Preserve the first useful action when the keyboard opens.
+- In [Oura Trends](https://support.ouraring.com/hc/en-us/articles/360055983614-Using-Trends), a selected day gives context to the chart below it. Open that day's source from the plot and keep gaps visible. A score or a threshold would imply evidence the notebook lacks.
+- Follow [Android list-detail guidance](https://developer.android.com/develop/ui/views/layout/canonical-layouts) when the same selected document can sit next to the question. Use one selection and source identity after folding. Follow [Android per-app locales](https://developer.android.com/guide/topics/resources/app-languages) across the whole activity and notification resources.
+
+The material below documents the **0.10 baseline**. See the [live journey matrix](JOURNEYS.md) for the current pass.
+
 ## Two generated concepts
 
 Both boards use a compact Today screen, a Russian voice draft, two selected observations out of three and a square conversation with four recorded nights. These are image-generated studies. Text, times and chart details in them are illustrative. See the installed app below for the actual behavior.

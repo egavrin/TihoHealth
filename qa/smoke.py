@@ -48,7 +48,7 @@ class Emulator:
     def launch(self):
         result = self.shell("am", "start", "-W", "-n", ACTIVITY)
         require("Status: ok" in result, "Cannot start the installed activity")
-        self.find("Сегодня")
+        self.find(("Today", "Сегодня"))
 
     def find(self, expected):
         end = time.monotonic() + 15
@@ -59,7 +59,9 @@ class Emulator:
                 for node in tree.iter("node"):
                     if node.get("package") != APP:
                         continue
-                    if expected in (node.get("text"), node.get("content-desc")):
+                    alternatives = expected if isinstance(expected, tuple) else (expected,)
+                    if any(value in (node.get("text"), node.get("content-desc"), node.get("hint"))
+                           for value in alternatives):
                         self.log(f"PASS expected and observed {expected!r}")
                         return node
             except ET.ParseError:
@@ -97,33 +99,36 @@ class Emulator:
         try:
             self.launch()
             resize(380, 820)
-            self.tap("Лента")
-            self.tap("Написать")
-            self.find("Диалог")
+            self.find(("Start without AI", "Начать без ИИ"))
+            self.tap(("Start without AI", "Начать без ИИ"))
+            self.tap(("Timeline", "Лента"))
+            self.tap(("Ask or leave a note", "Спросите или запишите"))
             self.shell("input", "text", NOTE)
             self.find(NOTE)
-            self.shell("input", "keyevent", "KEYCODE_BACK")
-            self.screenshot("cover", "В дневник")
+            self.screenshot("cover", ("Send", "Отправить"))
             resize(800, 800)
             self.screenshot("unfolded", NOTE)
-            self.tap("Назад")
-            self.find("Лента")
-            self.tap("Дописать")
+            self.shell("am", "force-stop", APP)
+            self.launch()
             self.find(NOTE)
-            self.tap("В дневник")
-            self.find("В дневнике · 1 запись")
+            self.tap(("Send", "Отправить"))
+            self.find(("Saved on this device", "Сохранено на телефоне"))
             self.screenshot("committed", NOTE)
-            self.tap("Отменить")
-            self.find("Дописать")
+            self.tap(("Undo", "Отменить"))
+            self.find(NOTE)
             self.shell("am", "force-stop", APP)
             resize(380, 820)
             self.launch()
-            self.tap("Дописать")
             self.find(NOTE)
-            self.tap("В дневник")
-            self.tap("Лента")
+            self.tap(("Send", "Отправить"))
+            self.tap(("Back", "Назад"))
+            self.tap(("Timeline", "Лента"))
             self.screenshot("returned", NOTE)
-            self.log("PASS keyless draft, resize, return, local save, undo, restart and resave")
+            self.shell("am", "force-stop", APP)
+            self.launch()
+            self.tap(("Timeline", "Лента"))
+            self.screenshot("restarted", NOTE)
+            self.log("PASS keyless send, resize, draft recovery, undo, restart and timeline retrieval")
         finally:
             self.shell("wm", "size", override.group(1) if override else "reset")
 
