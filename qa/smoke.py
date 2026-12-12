@@ -88,12 +88,12 @@ class Emulator:
         require(png.startswith(b"\x89PNG\r\n"), "Invalid screenshot")
         target.write_bytes(png)
 
-    def guide(self):
+    def pick_sample(self, stem, status):
         # Exercise the same system picker a person sees. Never grant broad storage access.
-        guide = ROOT / "qa/samples/harbor.pdf"
-        name = "Harbor-" + uuid.uuid4().hex[:10] + ".pdf"
+        guide = ROOT / "qa/samples" / (stem + ".pdf")
+        name = stem.capitalize() + "-" + uuid.uuid4().hex[:10] + ".pdf"
         root = "content://media/external/downloads"
-        self.log(f"Picker input {name} from qa/samples/harbor.pdf, SHA-256 {sha256(guide.read_bytes()).hexdigest()}")
+        self.log(f"Picker input {name} from qa/samples/{stem}.pdf, SHA-256 {sha256(guide.read_bytes()).hexdigest()}")
         self.shell("content", "insert", "--uri", root, "--bind", "_display_name:s:" + name,
                    "--bind", "mime_type:s:application/pdf")
         row = self.shell(f"""content query --uri {root} --projection _id --where "_display_name='{name}'" """)
@@ -105,10 +105,31 @@ class Emulator:
                            input=guide.read_bytes(), timeout=30, check=True)
             self.tap(("Attach a file", "Прикрепить файл"))
             self.tap(name, picker=True)
-            self.find(("Review ready", "Разбор готов"))
+            self.find(status)
             self.find(name)
         finally:
             self.shell("content", "delete", "--uri", uri)
+        return name
+
+    def illustrated_cover(self):
+        self.pick_sample("island", ("Partly read", "Прочитано частично"))
+        self.screenshot("cover-excerpt", ("EXCERPT · PAGE 2", "ФРАГМЕНТ · СТР. 2"))
+        action = ("Original · page 2 of 2", "Оригинал · стр. 2 из 2")
+        self.find(action)
+        passage = self.find("Meet by the copper bell", contains=True).get("text")
+        require(passage.endswith("Bring the green notebook. …"),
+                "The preview must end at a word boundary and indicate omitted text")
+        self.tap(action)
+        self.screenshot("cover-original", ("Page 2 of 2", "Страница 2 из 2"))
+        self.shell("input", "keyevent", "KEYCODE_BACK")
+        self.tap(("Ask about this document", "Спросить о документе"))
+        self.shell("input", "text", "Where")
+        self.tap(("Send", "Отправить"))
+        self.find(("No match in the text", "В прочитанной части совпадения нет"), contains=True)
+        self.log("PASS a cover is skipped and an ambiguous question returns no arbitrary passage")
+
+    def guide(self):
+        name = self.pick_sample("harbor", ("Review ready", "Разбор готов"))
         # The app must have its own private original by this point.
         self.shell("input", "keyevent", "KEYCODE_HOME")
         self.shell("am", "start", "-W", "-n", ACTIVITY)
@@ -292,6 +313,7 @@ class Emulator:
                 self.suggestion()
                 self.languages()
                 self.changed_plans()
+                self.illustrated_cover()
         finally:
             self.shell("wm", "size", override.group(1) if override else "reset")
 
