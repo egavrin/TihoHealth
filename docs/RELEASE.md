@@ -4,6 +4,12 @@ Human review is required. Never sign or publish from a contributor workflow.
 Keep one protected signing identity and an independently secured recovery copy.
 Loss of that identity prevents upgrading existing installations.
 
+The read-only Android checks use the Gradle cache in actions/setup-java to
+reuse wrapper and dependency downloads. The release is built and signed
+locally. Never put signing files, environment files or test records in a
+workflow cache. If Maven Central returns HTTP 429 on a cold runner, inspect
+the failing URLs, allow the limit to expire and verify the build again.
+
 1. Review the diff, merged manifest, dependencies, screenshots and docs.
    Run the commands in CONTRIBUTING.md and complete docs/ANDROID17.md.
 2. Increment both version fields in app/build.gradle.kts. Build on a clean
