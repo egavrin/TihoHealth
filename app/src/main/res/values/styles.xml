@@ -1,0 +1,31 @@
+<resources>
+    <style name="Tiho" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:colorAccent">#095C4B</item>
+        <item name="android:colorControlActivated">#095C4B</item>
+        <item name="android:windowBackground">#FBF8F1</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:alertDialogTheme">@style/TihoSheet</item>
+    </style>
+    <style name="TihoSheet" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#095C4B</item>
+        <item name="android:colorControlActivated">#095C4B</item>
+        <item name="android:colorBackground">#FBF8F1</item>
+        <item name="android:textColorPrimary">#202822</item>
+        <item name="android:textColorSecondary">#545F57</item>
+        <item name="android:windowBackground">@drawable/page_dialog</item>
+        <item name="android:buttonBarButtonStyle">@style/TihoDialogAction</item>
+        <item name="android:windowTitleStyle">@style/TihoHeading</item>
+    </style>
+    <style name="TihoHeading" parent="android:style/TextAppearance.Material.Title">
+        <item name="android:fontFamily">serif</item>
+        <item name="android:textColor">#202822</item>
+        <item name="android:textSize">23sp</item>
+    </style>
+    <style name="TihoDialogAction" parent="android:style/Widget.Material.Button.Borderless">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">#095C4B</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+</resources>

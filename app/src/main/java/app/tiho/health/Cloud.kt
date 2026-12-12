@@ -115,7 +115,19 @@ object Cloud {
                     error?.optString("message").orEmpty(),
                 )
             }
-            return c.inputStream.bufferedReader().use { it.readText() }
+            return c.inputStream.bufferedReader().use { reader ->
+                val buffer = CharArray(8192)
+                val result = StringBuilder()
+                while (true) {
+                    val n = reader.read(buffer)
+                    if (n < 0) break
+                    check(result.length + n <= 1_048_576) {
+                        "Слишком длинный ответ. Черновик остался на телефоне."
+                    }
+                    result.append(buffer, 0, n)
+                }
+                result.toString()
+            }
         } finally {
             c.disconnect()
         }
@@ -145,7 +157,9 @@ object Cloud {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
             }
-        c.outputStream.use { it.write(body.toString().toByteArray()) }
+        val encoded = body.toString().toByteArray()
+        c.setFixedLengthStreamingMode(encoded.size)
+        c.outputStream.use { it.write(encoded) }
         return JSONObject(result(c))
     }
 
@@ -168,8 +182,14 @@ object Cloud {
         photo: File? = null,
         task: Task = Task.DIARY,
     ): String {
+        require(text.length <= 24_000) {
+            "В запросе больше 24 000 знаков. Сократите текст или уберите вложения. Ничего не отправлено."
+        }
         val content = JSONArray().put(JSONObject().put("type", "input_text").put("text", text))
         photo?.let {
+            require(it.length() in 1L..8_388_608L) {
+                "Для отправки нужен снимок до 8 МБ. Выберите другой файл."
+            }
             content.put(
                 JSONObject()
                     .put("type", "input_image")

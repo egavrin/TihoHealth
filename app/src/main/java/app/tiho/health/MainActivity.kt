@@ -7,14 +7,17 @@ import android.content.pm.PackageManager
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.media.MediaPlayer
-import android.media.MediaRecorder
 import android.os.*
 import android.text.InputType
 import android.view.*
 import android.widget.*
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.view.isEmpty
+import androidx.core.view.isGone
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import java.io.File
 import java.time.*
@@ -32,7 +35,13 @@ class MainActivity : ComponentActivity() {
     internal val inbox = DocumentInbox(this)
     internal val history = CareHistory(this)
     internal val links = CareLinks(this)
+    internal val priorities by lazy { Focus(this) }
     internal val assistant = CompanionDesk(this)
+    private val visitNote = VisitNote(this)
+
+    internal fun stopSpeech() {
+        tts?.stop()
+    }
 
     fun speakAnswer(value: String) {
         val engine = tts
@@ -57,50 +66,28 @@ class MainActivity : ComponentActivity() {
     }
 
     private var page = 0
-    private val ink = Color.rgb(30, 58, 54)
-    private val muted = Color.rgb(102, 119, 112)
-    private val cream = Color.rgb(247, 247, 239)
-    private val teal = Color.rgb(28, 102, 88)
-    private val pale = Color.rgb(226, 236, 222)
-    private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
-    private var currentPhoto: File? = null
-    private var currentAudio: File? = null
-    private var recorder: MediaRecorder? = null
-    private var tts: android.speech.tts.TextToSpeech? = null
-    private val pickPhoto =
-        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            uri?.let {
-                runCatching {
-                        val dir = File(filesDir, "sources").apply { mkdirs() }
-                        val f = File(dir, "${UUID.randomUUID()}.jpg")
-                        contentResolver.openInputStream(it).use { input ->
-                            requireNotNull(input)
-                            val bitmap =
-                                BitmapFactory.decodeStream(input)
-                                    ?: error("Не удалось открыть изображение")
-                            val scale = minOf(1f, 1800f / maxOf(bitmap.width, bitmap.height))
-                            val resized =
-                                Bitmap.createScaledBitmap(
-                                    bitmap,
-                                    (bitmap.width * scale).toInt(),
-                                    (bitmap.height * scale).toInt(),
-                                    true,
-                                )
-                            f.outputStream().use { output ->
-                                resized.compress(Bitmap.CompressFormat.JPEG, 85, output)
-                            }
-                        }
-                        currentPhoto
-                            ?.takeIf { old ->
-                                store.records().none { r -> r.optString("photo") == old.name }
-                            }
-                            ?.delete()
-                        currentPhoto = f
-                        toast("Фото прикреплено. После сохранения в записи останется копия.")
-                    }
-                    .onFailure { toast("Не удалось прочитать фото") }
+    private val ink = Paper.ink
+    private val muted = Paper.muted
+    private val cream = Paper.page
+    private val teal = Paper.pine
+    private val pale = Paper.faint
+    private var dock: JournalDock? = null
+    private var pageScroll: ScrollView? = null
+    private var previousPage = -1
+    private val offsets = IntArray(4)
+    internal val timelinePosition = TimelinePosition()
+    private val upToToday =
+        object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                page = 0
+                render()
             }
         }
+
+    internal fun updateDock() = dock?.update()
+
+    private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
+    private var tts: android.speech.tts.TextToSpeech? = null
     private val exportFile =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri
             ->
@@ -132,11 +119,14 @@ class MainActivity : ComponentActivity() {
             }
         }
     private var permissionAction: (() -> Unit)? = null
+    private var permissionDenied: (() -> Unit)? = null
     private val permission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-            if (ok) permissionAction?.invoke()
-            else toast("Доступ не разрешён. Ручной ввод доступен")
+            val action = if (ok) permissionAction else permissionDenied
             permissionAction = null
+            permissionDenied = null
+            if (action != null) action()
+            else if (!ok) toast("Доступ не разрешён. Ручной ввод доступен")
         }
     val healthPermission =
         registerForActivityResult(
@@ -150,6 +140,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         page = savedInstanceState?.getInt("page") ?: 0
+        onBackPressedDispatcher.addCallback(this, upToToday)
+        if (savedInstanceState != null) {
+            timelinePosition.restore(savedInstanceState)
+            savedInstanceState.getIntArray("offsets")?.copyInto(offsets)
+        }
+        // Undo belongs to the live receipt. A killed process cannot offer it again.
+        assistant.discardUndoAudio()
         store = Store(this)
         if (savedInstanceState == null) Reminders.resume(this, store)
         store.purgeUnusedMedia()
@@ -162,6 +159,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handleEntry(intent, initialCaller)
         else documentState.restore(this)
         if (savedInstanceState?.getBoolean("deskOpen") == true) assistant.restore()
+        if (savedInstanceState?.getBoolean("visitOpen") == true) visitNote.show()
         if (intent.action == "android.intent.action.VIEW_PERMISSION_USAGE")
             AlertDialog.Builder(this)
                 .setTitle("Конфиденциальность Health Connect")
@@ -174,25 +172,27 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleEntry(intent, currentCaller)
+        assistant.pauseRecording()
+        visitNote.pause()
+        handleEntry(intent, currentCaller, returning = true)
     }
 
-    private fun handleEntry(incoming: Intent, sender: ComponentCaller) {
+    private fun handleEntry(incoming: Intent, sender: ComponentCaller, returning: Boolean = false) {
         when (incoming.action) {
             "app.tiho.health.WEEK" -> Insights.show(this, 7)
             Reminders.OPEN_VISIT -> {
                 val id = incoming.getStringExtra("id")
                 val visit =
-                    store.records().find {
-                        it.optString("kind") == "visit" && it.optString("id") == id
-                    }
-                if (visit != null) detail(visit) else toast("Встреча больше не найдена")
+                    store.records().find { Reminders.supported(it) && it.optString("id") == id }
+                if (visit != null) detail(visit) else toast("Запись больше не найдена")
                 setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
             }
             Intent.ACTION_SEND,
             Intent.ACTION_SEND_MULTIPLE -> {
-                page = 2
-                render()
+                if (!returning) {
+                    page = 2
+                    render()
+                }
                 inbox.receive(incoming, sender)
                 setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
             }
@@ -203,7 +203,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("page", page)
+        rememberPosition()
+        outState.putIntArray("offsets", offsets)
+        timelinePosition.save(outState)
         outState.putBoolean("deskOpen", assistant.isOpen())
+        outState.putBoolean("visitOpen", visitNote.visible)
         super.onSaveInstanceState(outState)
     }
 
@@ -214,10 +218,12 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (renderedZone != ZoneId.systemDefault() || renderedDay != LocalDate.now()) render()
         assistant.resumeRecordingDraft()
+        visitNote.resume()
     }
 
     override fun onStop() {
         assistant.pauseRecording()
+        visitNote.pause()
         playback?.dismiss()
         tts?.stop()
         super.onStop()
@@ -256,10 +262,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        recorder?.runCatching {
-            stop()
-            release()
-        }
+        visitNote.destroy()
+        assistant.destroy()
         tts?.shutdown()
         super.onDestroy()
     }
@@ -285,7 +289,9 @@ class MainActivity : ComponentActivity() {
             text = value
             textSize = size
             setTextColor(color)
-            typeface = Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
+            typeface =
+                if (bold && size >= 20f) Paper.serif
+                else Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
             setLineSpacing(dp(3).toFloat(), 1f)
             setPadding(0, dp(3), 0, dp(3))
         }
@@ -294,10 +300,15 @@ class MainActivity : ComponentActivity() {
         Button(this).apply {
             text = label
             isAllCaps = false
-            textSize = 14f
+            textSize = 15f
+            minWidth = 0
+            minimumWidth = 0
+            letterSpacing = 0f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(if (solid) Color.WHITE else teal)
-            background = bg(if (solid) teal else pale, 16)
-            setPadding(dp(12), dp(5), dp(12), dp(5))
+            stateListAnimator = null
+            background = surface(if (solid) teal else pale, 16)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             minHeight = dp(48)
             setOnClickListener { action() }
             layoutParams =
@@ -321,11 +332,6 @@ class MainActivity : ComponentActivity() {
         parent.addView(c)
         c.build()
         return c
-    }
-
-    private fun section(parent: LinearLayout, title: String, subtitle: String? = null) {
-        parent.addView(text(title, 23f, ink, true).apply { setPadding(0, dp(12), 0, dp(8)) })
-        subtitle?.let { parent.addView(text(it, 14f, muted)) }
     }
 
     fun toast(s: String) {
@@ -374,18 +380,20 @@ class MainActivity : ComponentActivity() {
             }
     }
 
-    internal fun askPermission(name: String, action: () -> Unit) {
+    internal fun askPermission(name: String, denied: (() -> Unit)? = null, action: () -> Unit) {
         if (checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED) action()
         else {
             permissionAction = action
+            permissionDenied = denied
             permission.launch(name)
         }
     }
 
     internal fun dateLabel(date: String) =
         runCatching {
-                LocalDate.parse(date)
-                    .format(DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("ru")))
+                val day = LocalDate.parse(date)
+                val pattern = if (day.year == LocalDate.now().year) "d MMMM" else "d MMMM yyyy"
+                day.format(DateTimeFormatter.ofPattern(pattern, Locale.forLanguageTag("ru")))
             }
             .getOrDefault(date)
 
@@ -421,9 +429,9 @@ class MainActivity : ComponentActivity() {
             else -> "Запланировано"
         }
 
-    private fun enabled(domain: String) = prefs.getBoolean(domain, true)
+    internal fun enabled(domain: String) = prefs.getBoolean(domain, true)
 
-    private fun domain(r: JSONObject) =
+    internal fun domain(r: JSONObject) =
         if (
             r.optBoolean("careBrief") ||
                 r.optBoolean("careQuestion") ||
@@ -445,102 +453,164 @@ class MainActivity : ComponentActivity() {
                 else -> "care"
             }
 
+    private data class Receipt(val label: String, val discard: () -> Unit, val undo: () -> Boolean)
+
+    private var receipt: Receipt? = null
+
+    internal fun offerUndo(label: String, discard: () -> Unit = {}, undo: () -> Boolean) {
+        forgetReceipt()
+        receipt = Receipt(label, discard, undo)
+        render()
+    }
+
+    internal fun forgetReceipt() {
+        receipt?.discard?.invoke()
+        receipt = null
+    }
+
+    private fun receiptBar(r: Receipt) =
+        row().apply {
+            background = bg(Paper.faint, 16)
+            setPadding(dp(12), dp(3), dp(4), dp(3))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            addView(text(r.label, 15f, Paper.ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(
+                action("Отменить", arrow = false) {
+                    if (receipt !== r) return@action
+                    receipt = null
+                    val ok = runCatching { r.undo() }.getOrDefault(false)
+                    r.discard()
+                    render()
+                    toast(
+                        if (ok) "Сохранение отменено"
+                        else "Запись уже изменилась. Откройте её в ленте."
+                    )
+                },
+                LinearLayout.LayoutParams(-2, -2),
+            )
+            addView(
+                iconAction("Скрыть сообщение", R.drawable.ic_close) {
+                    if (receipt === r) {
+                        receipt = null
+                        r.discard()
+                        render()
+                    }
+                }
+            )
+        }
+
+    internal fun statusText(item: JSONObject): String =
+        when {
+            !item.has("state") -> ""
+            item.optString("state") == "done" -> "Завершено"
+            item.optString("kind") == "task" && item.has("remindAt") ->
+                if (item.optLong("remindAt") < System.currentTimeMillis()) "Срок прошёл"
+                else "Запланировано"
+            else -> stateLabel(item.optString("state"))
+        }
+
+    private fun rememberPosition() {
+        if (previousPage < 0) return
+        pageScroll?.let { offsets[previousPage] = it.scrollY }
+        if (previousPage == 1) timelinePosition.capture()
+    }
+
     private fun render() {
+        rememberPosition()
+        timelinePosition.detach()
+        previousPage = page
+        upToToday.isEnabled = page != 0
         renderedZone = ZoneId.systemDefault()
         renderedDay = LocalDate.now()
         val root = column().apply { setBackgroundColor(cream) }
-        root.setOnApplyWindowInsetsListener { v, i ->
-            val bars =
-                i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            v.setPadding(
-                bars.left,
-                bars.top,
-                bars.right,
-                maxOf(bars.bottom, i.getInsets(WindowInsets.Type.ime()).bottom),
-            )
-            i
-        }
+        val controls =
+            JournalDock(this, page) { destination ->
+                if (page == destination) {
+                    pageScroll?.smoothScrollTo(0, 0)
+                    if (page == 1) timelinePosition.toStart()
+                } else {
+                    page = destination
+                    render()
+                }
+            }
+        dock = controls
+        applyBars(root, controls::ime)
         setContentView(root)
-        val top = row().apply { setPadding(dp(24), dp(12), dp(24), dp(4)) }
-        top.addView(text("тихо", 28f, teal, true), LinearLayout.LayoutParams(0, -2, 1f))
-        if (page == 0 && enabled("food")) {
-            val meals =
-                button("Мои блюда") { meals() }
-                    .apply {
-                        val icon = getDrawable(R.drawable.meal_plate)?.mutate()
-                        icon?.setBounds(0, 0, dp(27), dp(27))
-                        setCompoundDrawablesRelative(icon, null, null, null)
-                        compoundDrawablePadding = dp(6)
-                        background = bg(Color.WHITE, 20)
-                        stateListAnimator = null
-                        setPadding(dp(9), dp(4), dp(13), dp(4))
-                    }
-            top.addView(meals, LinearLayout.LayoutParams(-2, -2))
-        } else top.addView(text("ЛИЧНОЕ ПРОСТРАНСТВО", 10f, muted, true))
-        root.addView(top)
-        body = column().apply { setPadding(dp(24), dp(8), dp(24), if (page == 1) 0 else dp(24)) }
-        val pane =
-            if (page == 1) body
+        body = column().apply { setPadding(dp(21), dp(10), dp(21), if (page == 1) 0 else dp(24)) }
+        val scroller =
+            if (page == 1) null
             else
                 ScrollView(this).apply {
                     isFillViewport = true
                     clipToPadding = false
                     addView(body)
                 }
-        root.addView(pane, LinearLayout.LayoutParams(-1, 0, 1f))
+        pageScroll = scroller
+        root.addView(scroller ?: body, LinearLayout.LayoutParams(-1, 0, 1f))
         when (page) {
             0 -> today()
             1 -> timeline()
             2 -> care()
             else -> settings()
         }
-        val nav =
-            row().apply {
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                setBackgroundColor(cream)
-            }
-        listOf("Сегодня", "Лента", "Забота", "Настройки").forEachIndexed { i, label ->
-            val item =
-                column().apply {
-                    gravity = Gravity.CENTER
-                    background = if (i == page) bg(pale, 16) else null
-                    contentDescription = label
-                    setOnClickListener {
-                        page = i
-                        render()
-                    }
-                }
-            item.addView(
-                NavigationIcon(this, i, if (i == page) teal else muted),
-                LinearLayout.LayoutParams(dp(24), dp(24)),
-            )
-            item.addView(
-                text(label, 11f, if (i == page) teal else muted).apply { gravity = Gravity.CENTER }
-            )
-            nav.addView(
-                item,
-                LinearLayout.LayoutParams(0, dp(60), 1f).apply {
-                    leftMargin = dp(3)
-                    rightMargin = dp(3)
+        receipt?.let {
+            root.addView(
+                receiptBar(it),
+                LinearLayout.LayoutParams(-1, -2).apply {
+                    marginStart = dp(12)
+                    marginEnd = dp(12)
                 },
             )
         }
-        root.addView(nav)
+        root.addView(controls)
+        val offset = offsets[page]
+        if (offset > 0) scroller?.post { scroller.scrollTo(0, offset) }
+        assistant.refreshLocalAnswer()
     }
 
     private fun today() {
         val now = LocalDate.now()
         val records = store.records().filter { enabled(domain(it)) }
+        val imprint = row()
+        val brand = heading("Тихо", 23f)
+        val mealLabel = action("Мои блюда", R.drawable.ic_diet, false) { meals() }
+        val cameraWidth = if (assistant.fastPhoto()) dp(95) else dp(48)
+        val mealIcon = iconAction("Мои блюда", R.drawable.ic_diet) { meals() }
+        val needed =
+            brand.paint.measureText("Тихо") +
+                mealLabel.paint.measureText("Мои блюда") +
+                mealLabel.compoundPaddingLeft +
+                mealLabel.compoundPaddingRight +
+                cameraWidth +
+                dp(8)
+        fun fit(width: Int) {
+            val small = width < needed
+            mealIcon.visibility = if (small) View.VISIBLE else View.GONE
+            mealLabel.visibility = if (small) View.GONE else View.VISIBLE
+        }
+        imprint.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        if (enabled("food")) {
+            imprint.addView(mealIcon)
+            imprint.addView(mealLabel, LinearLayout.LayoutParams(-2, -2))
+            fit(dp(resources.configuration.screenWidthDp - 42))
+            imprint.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ -> fit(r - l) }
+            if (assistant.fastPhoto())
+                imprint.addView(
+                    action("AI", R.drawable.ic_camera, false) { assistant.mealCamera() }
+                        .apply { contentDescription = "Фото еды в OpenAI" },
+                    LinearLayout.LayoutParams(-2, -2),
+                )
+            else
+                imprint.addView(
+                    iconAction("Фото еды", R.drawable.ic_camera) { assistant.mealCamera() }
+                )
+        }
+        body.addView(imprint)
         body.addView(
-            text(
+            eyebrow(
                 now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru")))
-                    .uppercase(Locale.forLanguageTag("ru")),
-                11f,
-                muted,
-                true,
             )
         )
-        assistant.shortcuts(body, enabled("food"))
         val showAdd = TodayOverview(this, records).render(body) { chooseEntry() }
         if (enabled("mind")) {
             val last =
@@ -550,17 +620,21 @@ class MainActivity : ComponentActivity() {
                         it.optString("date") == now.toString() &&
                         it.optString("value").isNotBlank()
                 }
-            card(body) {
-                val heading = row()
+            val mood = column()
+            body.addView(mood)
+            mood.apply {
+                val heading = if (resources.configuration.fontScale > 1.28f) column() else row()
                 heading.addView(
-                    text("Самочувствие", 18f, ink, true),
-                    LinearLayout.LayoutParams(0, -2, 1f),
+                    heading("Самочувствие", 22f),
+                    if (heading.orientation == LinearLayout.HORIZONTAL)
+                        LinearLayout.LayoutParams(0, -2, 1f)
+                    else LinearLayout.LayoutParams(-1, -2),
                 )
                 heading.addView(
                     text(if (last == null) "С заметкой  ＋" else "Изменить  ›", 14f, teal, true)
                         .apply {
                             gravity = Gravity.CENTER
-                            minHeight = dp(44)
+                            minHeight = dp(48)
                             setOnClickListener { editor("mood", last) }
                         }
                 )
@@ -584,9 +658,16 @@ class MainActivity : ComponentActivity() {
                             }
                             .apply {
                                 contentDescription = "Самочувствие $score из 5"
+                                setPadding(dp(3), dp(5), dp(3), dp(5))
+                                background =
+                                    surface(
+                                        if (selected) teal else cream,
+                                        24,
+                                        if (selected) teal else Paper.line,
+                                    )
                                 isSelected = selected
                             },
-                        LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                        LinearLayout.LayoutParams(0, -2, 1f).apply {
                             if (score != 1) leftMargin = dp(6)
                         },
                     )
@@ -598,26 +679,24 @@ class MainActivity : ComponentActivity() {
                 addView(ends)
             }
         }
-        val links = row().apply { setPadding(0, 0, 0, dp(6)) }
-        if (enabled("mind"))
-            links.addView(
-                button("Тихая пауза") { timer() },
-                LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) },
-            )
-        links.addView(
-            button("Динамика и закономерности") { Insights.show(this) },
-            LinearLayout.LayoutParams(0, -2, 1.35f),
-        )
-        body.addView(links)
-        if (showAdd) body.addView(button("+  Добавить запись", true) { chooseEntry() })
+        if (enabled("mind")) {
+            rule(body, 12, 3)
+            body.addView(action("Тихая пауза", R.drawable.ic_sleep) { timer() })
+        }
         body.addView(
-            text("Наблюдения помогают помнить, но не объясняют причины самочувствия.", 11f, muted)
+            action("Динамика и закономерности", R.drawable.ic_pulse) { Insights.show(this) }
         )
+        if (showAdd) body.addView(action("Добавить запись", R.drawable.ic_plus) { chooseEntry() })
     }
 
     private fun timeline() {
-        section(body, "Ваша лента", "Наблюдения, источники и решения — вместе")
-        body.addView(button("+  Добавить запись", true) { chooseEntry() })
+        val title = row()
+        title.addView(heading("Лента", 35f), LinearLayout.LayoutParams(0, -2, 1f))
+        title.addView(
+            iconAction("Добавить запись", R.drawable.ic_plus) { chooseEntry() }
+                .apply { background = surface(Paper.faint, 24) }
+        )
+        body.addView(title)
         val records =
             store
                 .records()
@@ -626,12 +705,23 @@ class MainActivity : ComponentActivity() {
                     compareByDescending<JSONObject> { VisitTime.day(it) }
                         .thenByDescending { it.optString("modifiedAt") }
                 )
-        if (records.isEmpty())
-            card(body) {
-                addView(text("История начнётся с малого", 23f, ink, true))
-                addView(text("Запишите сон, настроение или то, что хотите сохранить.", 15f, muted))
-            }
-        else Timeline(this, records).populate(body)
+        if (records.isEmpty()) {
+            rule(body, 16, 12)
+            val empty = column()
+            empty.addView(heading("Здесь будут ваши записи", 24f))
+            empty.addView(
+                text(
+                    "Можно начать с пары слов о дне. Когда появятся записи, их можно будет найти по слову или дате.",
+                    16f,
+                    muted,
+                )
+            )
+            empty.addView(action("Добавить запись", R.drawable.ic_plus) { chooseEntry() })
+            body.addView(
+                ScrollView(this).apply { addView(empty) },
+                LinearLayout.LayoutParams(-1, 0, 1f),
+            )
+        } else Timeline(this, records).populate(body)
     }
 
     internal fun recordedDate(r: JSONObject): String =
@@ -639,7 +729,8 @@ class MainActivity : ComponentActivity() {
             "lab" ->
                 r.optString("resultDate").takeIf { it.isNotBlank() }?.let { dateLabel(it) }
                     ?: "Дата не указана"
-            "visit" -> dateLabel(VisitTime.day(r)) + VisitTime.label(r)
+            "visit",
+            "task" -> dateLabel(VisitTime.day(r)) + VisitTime.label(r)
             "labSource" -> "Загружено " + dateLabel(r.optString("date"))
             else -> dateLabel(r.optString("date"))
         }
@@ -680,6 +771,11 @@ class MainActivity : ComponentActivity() {
             textSize = 16f
             setTextColor(ink)
             hint = label
+            setHintTextColor(muted)
+            background = bg(Paper.sand, 12)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            minHeight = dp(48)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
             inputType =
                 InputType.TYPE_CLASS_TEXT or
                     if (multiline) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0
@@ -725,15 +821,16 @@ class MainActivity : ComponentActivity() {
                     .show()
             }
         }
+        val duration = if (kind == "sleep") SleepDuration(this, form, existing) else null
         val value =
-            if (kind in listOf("sleep", "steps", "activity", "mood"))
+            if (kind in listOf("steps", "activity", "mood", "energy", "stress"))
                 input(
                         form,
                         when (kind) {
-                            "sleep" -> "Часы сна"
                             "steps" -> "Шаги"
                             "activity" -> "Минуты"
-                            else -> "Самочувствие от 1 до 5 · необязательно"
+                            "mood" -> "Самочувствие от 1 до 5 · необязательно"
+                            else -> "${kindLabel(kind)} от 1 до 5"
                         },
                         existing?.optString("value").orEmpty(),
                     )
@@ -743,6 +840,32 @@ class MainActivity : ComponentActivity() {
                     }
             else null
         val clock = if (kind == "visit") VisitTimeEditor(this, form, existing) else null
+        var alertTime =
+            if (kind == "task")
+                existing?.let(VisitTime::instant)?.atZone(ZoneId.systemDefault())?.toLocalTime()
+            else null
+        alertTime?.let { initial ->
+            val editTime =
+                action(
+                    getString(R.string.remind_around, initial.toString()),
+                    R.drawable.ic_clock,
+                ) {}
+            editTime.setOnClickListener {
+                val chosen = alertTime ?: initial
+                TimePickerDialog(
+                        this,
+                        { _, h, m ->
+                            alertTime = LocalTime.of(h, m)
+                            editTime.text = getString(R.string.remind_around, alertTime.toString())
+                        },
+                        chosen.hour,
+                        chosen.minute,
+                        true,
+                    )
+                    .show()
+            }
+            form.addView(editTime)
+        }
         val portion = if (kind == "meal") PortionEditor(this, form, existing) else null
         val note = input(form, "Личная заметка", existing?.optString("note").orEmpty(), true)
         val dialog =
@@ -758,7 +881,7 @@ class MainActivity : ComponentActivity() {
                     runCatching {
                             LocalDate.parse(date.text.toString())
                             require(title.text.isNotBlank())
-                            if (kind in listOf("sleep", "steps", "activity"))
+                            if (kind in listOf("steps", "activity", "energy", "stress"))
                                 require(value?.text?.isNotBlank() == true)
                             val n =
                                 value
@@ -768,9 +891,9 @@ class MainActivity : ComponentActivity() {
                                     ?.replace(',', '.')
                                     ?.toDouble()
                             if (n != null) {
-                                require(n >= 0)
-                                if (kind == "sleep") require(n <= 24)
-                                if (kind == "mood") require(n in 1.0..5.0)
+                                require(n.isFinite() && n >= 0)
+                                if (kind in listOf("mood", "energy", "stress"))
+                                    require(n in 1.0..5.0)
                             }
                             true
                         }
@@ -802,17 +925,35 @@ class MainActivity : ComponentActivity() {
                         existing.optString("originalSource", existing.optString("source")),
                     )
                 }
+                if (duration != null && !duration.applyTo(r)) return@setOnClickListener
                 value?.let {
                     r.put("value", it.text.toString().replace(',', '.'))
                         .put(
                             "unit",
                             when (kind) {
-                                "sleep" -> "ч"
                                 "steps" -> "шагов"
                                 "activity" -> "мин"
                                 else -> "/ 5"
                             },
                         )
+                }
+                alertTime?.let { time ->
+                    val local = LocalDate.parse(date.text.toString()).atTime(time)
+                    val offsets = ZoneId.systemDefault().rules.getValidOffsets(local)
+                    if (offsets.size != 1) {
+                        toast("На это время приходится перевод часов. Выберите другое.")
+                        return@setOnClickListener
+                    }
+                    val at = local.toInstant(offsets.single())
+                    if (
+                        r.optString("state") == "planned" &&
+                            at.toEpochMilli() != r.optLong("remindAt") &&
+                            !at.isAfter(Instant.now())
+                    ) {
+                        toast("Это время уже прошло. Выберите другое.")
+                        return@setOnClickListener
+                    }
+                    r.put("remindAt", at.toEpochMilli())
                 }
                 if (kind == "visit")
                     r.put("state", existing?.optString("state", "planned") ?: "planned")
@@ -823,8 +964,8 @@ class MainActivity : ComponentActivity() {
                     dialog.dismiss()
                     render()
                     if (
-                        kind == "visit" &&
-                            VisitTime.reminder(r)?.isAfter(Instant.now()) == true &&
+                        Reminders.supported(r) &&
+                            Reminders.time(r)?.isAfter(Instant.now()) == true &&
                             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
                                 android.content.pm.PackageManager.PERMISSION_GRANTED
                     )
@@ -853,11 +994,12 @@ class MainActivity : ComponentActivity() {
         if (r.optString("kind") in setOf("lab", "labSource")) return labs.detail(r)
         val content = column().apply { setPadding(dp(20), dp(8), dp(20), dp(20)) }
         content.addView(text("${kindLabel(r.optString("kind"))} · ${recordedDate(r)}", 13f, muted))
-        if (r.optString("kind") == "visit") {
-            content.addView(text(VisitTime.description(r), 14f, teal, true))
+        if (Reminders.supported(r)) {
+            if (r.optString("kind") == "visit")
+                content.addView(text(VisitTime.description(r), 14f, teal, true))
             val notifications = getSystemService(NotificationManager::class.java)
             if (
-                VisitTime.reminder(r)?.isAfter(Instant.now()) == true &&
+                Reminders.time(r)?.isAfter(Instant.now()) == true &&
                     (!notifications.areNotificationsEnabled() ||
                         notifications.getNotificationChannel("care")?.importance ==
                             NotificationManager.IMPORTANCE_NONE)
@@ -905,10 +1047,14 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        if (visibleNote(r).isNotBlank() || r.optString("kind") != "meal")
+        val metric = Metric.entries.find { it.key == r.optString("kind") }
+        val amount = r.optDouble("value")
+        if (metric != null && amount.isFinite())
+            content.addView(heading(metric.readable(amount), 28f))
+        if (visibleNote(r).isNotBlank() || (metric == null && r.optString("kind") != "meal"))
             content.addView(text(visibleNote(r).ifBlank { "Без заметки" }, 17f))
         content.addView(text("Источник: ${r.optString("source","Ручная запись")}", 12f, muted))
-        if (r.has("state")) content.addView(text(stateLabel(r.optString("state")), 14f, teal, true))
+        if (r.has("state")) content.addView(text(statusText(r), 14f, teal, true))
         r.optString("sourceId")
             .takeIf { it.isNotBlank() }
             ?.let { id ->
@@ -1036,11 +1182,11 @@ class MainActivity : ComponentActivity() {
                 button(
                     when {
                         r.optString("state") != "done" -> "Отметить завершённым"
-                        r.optString("kind") == "visit" -> "Вернуть в план"
+                        Reminders.supported(r) -> "Вернуть в план"
                         else -> "Вернуть в ожидание"
                     }
                 ) {
-                    val reopened = if (r.optString("kind") == "visit") "planned" else "waiting"
+                    val reopened = if (Reminders.supported(r)) "planned" else "waiting"
                     r.put("state", if (r.optString("state") == "done") reopened else "done")
                     store.put(r)
                     d.dismiss()
@@ -1123,8 +1269,8 @@ class MainActivity : ComponentActivity() {
     internal fun timer() = QuietPractice(this).show()
 
     private fun care() {
-        section(body, "Забота без спешки", "Встречи, источники и следующие шаги")
         val records = store.records().filter { domain(it) == "care" }
+        val context = DailyContext(records)
         val planned =
             records
                 .filter {
@@ -1133,349 +1279,111 @@ class MainActivity : ComponentActivity() {
                         !VisitTime.past(it, LocalDate.now())
                 }
                 .sortedBy(VisitTime::sortKey)
-        val first = planned.firstOrNull()
-        fun pair(left: Button, right: Button) =
-            row().apply {
-                addView(left, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
-                addView(right, LinearLayout.LayoutParams(0, -2, 1f))
-            }
-        val files =
-            column().apply {
-                addView(
-                    pair(
-                        button("PDF или фото", true) { labs.importDocument() },
-                        button("Мои анализы") { labs.show() },
-                    )
-                )
-                addView(button("История заботы · поиск") { history.show() })
-                addView(button("После визита · текст, голос, фото") { recap() })
-                setPadding(0, 0, 0, dp(8))
-            }
-        val calendar = column()
-        card(calendar, pale) {
-            if (first == null) {
-                addView(text("Подготовиться к визиту", 21f, ink, true))
-                addView(text("Соберите наблюдения и вопросы на одной странице.", 15f, muted))
-                addView(button("Подготовить краткую заметку", true) { history.brief() })
-            } else {
-                addView(text("БЛИЖАЙШАЯ ВСТРЕЧА", 11f, teal, true))
-                addView(text(first.getString("title"), 21f, ink, true))
-                addView(text(recordedDate(first), 18f, teal, true))
-                addView(
-                    pair(
-                        button("К визиту", true) { history.brief(first) },
-                        button("Открыть визит") { detail(first) },
-                    )
-                )
-            }
-            addView(
-                pair(
-                        button("+ Запланировать визит") { editor("visit") },
-                        button(
-                                if (prefs.getBoolean("calendarImportConfirmed", false))
-                                    "Обновить визиты"
-                                else "Из календаря"
-                            ) {
-                                calendarSetup()
-                            }
-                            .apply {
-                                contentDescription =
-                                    if (prefs.getBoolean("calendarImportConfirmed", false))
-                                        "Обновить визиты из календаря"
-                                    else "Найти визиты в календаре"
-                            },
-                    )
-                    .apply { setPadding(0, dp(7), 0, 0) }
+        body.addView(heading("Забота", 37f))
+        val diary = column()
+        val documents = column()
+        val visit = planned.firstOrNull()
+        rule(diary, 10, 9)
+        if (visit != null) {
+            diary.addView(eyebrow("Ближайшая встреча"))
+            diary.addView(heading(visit.optString("title"), 25f))
+            diary.addView(
+                action(recordedDate(visit), R.drawable.ic_calendar) { detail(visit) }
+                    .apply { contentDescription = "Открыть визит · " + text }
+            )
+            diary.addView(
+                button("Собрать вопросы", true) { history.brief(visit) }
+                    .apply { background = surface(Paper.pine, 26) }
+            )
+        } else {
+            diary.addView(heading("К следующему визиту", 24f))
+            diary.addView(text("Соберите вопросы и наблюдения на одной странице.", 16f, muted))
+            diary.addView(
+                button("Подготовить краткую заметку", true) { history.brief() }
+                    .apply { background = surface(Paper.pine, 26) }
             )
         }
-        body.addView(AdaptiveColumns(this, files, calendar), LinearLayout.LayoutParams(-1, -2))
         if (planned.size > 1) {
             val later = planned.drop(1)
-            val group = column()
-            var expanded = false
-            val show = button("Следующие встречи · ${later.size}  ↓") {}
+            val group = column().apply { visibility = View.GONE }
+            val show = action("Следующие встречи · ${later.size}", R.drawable.ic_calendar) {}
             show.setOnClickListener {
-                expanded = !expanded
-                show.text =
-                    if (expanded) "Скрыть встречи  ↑" else "Следующие встречи · ${later.size}  ↓"
-                if (expanded && group.childCount == 0) later.forEach { recordCard(group, it) }
-                group.visibility = if (expanded) View.VISIBLE else View.GONE
+                val expanded = group.isGone
+                if (expanded && group.isEmpty()) later.forEach { recordCard(group, it) }
+                group.isVisible = expanded
+                show.text = if (expanded) "Скрыть встречи" else "Следующие встречи · ${later.size}"
             }
-            body.addView(show)
-            body.addView(group)
+            diary.addView(show)
+            diary.addView(group)
         }
-        val upcomingIds = planned.map { it.getString("id") }.toSet()
-        val historyRows =
-            records
-                .filterNot { it.getString("id") in upcomingIds }
-                .sortedByDescending(VisitTime::sortKey)
-        if (historyRows.isNotEmpty()) section(body, "Последние записи")
-        historyRows.forEach { recordCard(body, it) }
-    }
-
-    private fun recap() {
-        store.purgeUnusedMedia()
-        currentPhoto = null
-        currentAudio = null
-        val form = column().apply { setPadding(dp(20), dp(8), dp(20), dp(16)) }
-        form.addView(
-            text(
-                "Сохраните точные слова. Неясные даты и назначения оставьте без догадок.",
-                14f,
-                muted,
+        diary.addView(action("Запланировать визит", R.drawable.ic_plus) { editor("visit") })
+        val sync = prefs.getBoolean("calendarImportConfirmed", false)
+        diary.addView(
+            action(
+                if (sync) "Обновить визиты из календаря" else "Найти визиты в календаре",
+                R.drawable.ic_calendar,
+            ) {
+                calendarSetup()
+            }
+        )
+        diary.addView(
+            action(
+                if (visitNote.hasDraft) "Продолжить после визита"
+                else "После визита · текст, голос, фото",
+                R.drawable.ic_write,
+            ) {
+                visitNote.show()
+            }
+        )
+        rule(documents, 10, 9)
+        documents.addView(heading("Документы и анализы", 24f))
+        val files = records.count { it.optString("kind") == "labSource" }
+        if (files == 0)
+            documents.addView(
+                text("Откройте файл здесь или выберите «Поделиться» в почте.", 15f, muted)
             )
-        )
-        val note = input(form, "Что было сказано?", "", true)
-        var recapDialog: AlertDialog? = null
-        val recordButton = button("● Записать голос по-русски") {}
-        recordButton.setOnClickListener {
-            if (recorder == null)
-                askPermission(Manifest.permission.RECORD_AUDIO) {
-                    val dir = File(filesDir, "sources").apply { mkdirs() }
-                    currentAudio
-                        ?.takeIf { old ->
-                            store.records().none { r -> r.optString("audio") == old.name }
-                        }
-                        ?.delete()
-                    currentAudio = File(dir, "${UUID.randomUUID()}.m4a")
-                    try {
-                        recorder = MediaRecorder(this)
-                        recorder!!.apply {
-                            setAudioSource(MediaRecorder.AudioSource.MIC)
-                            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                            setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                            setAudioChannels(1)
-                            setAudioSamplingRate(48000)
-                            setAudioEncodingBitRate(96000)
-                            setOutputFile(currentAudio!!.absolutePath)
-                            prepare()
-                            start()
-                        }
-                        recordButton.text = "■ Остановить запись"
-                    } catch (_: Exception) {
-                        recorder?.release()
-                        recorder = null
-                        currentAudio?.delete()
-                        currentAudio = null
-                        toast("Микрофон недоступен. Введите текст")
-                    }
-                }
-            else {
-                val stopped = runCatching { recorder?.stop() }.isSuccess
-                recorder?.release()
-                recorder = null
-                recordButton.text = "● Записать заново"
-                if (!stopped || (currentAudio?.length() ?: 0L) == 0L) {
-                    currentAudio?.delete()
-                    currentAudio = null
-                    toast("Запись слишком короткая. Попробуйте ещё раз.")
-                } else toast("Аудио готово. Сохраните источник, чтобы оставить запись.")
-            }
-        }
-        form.addView(recordButton)
-        form.addView(
-            button("Прослушать запись") {
-                val audio = currentAudio
-                if (audio == null || recorder != null) toast("Сначала завершите запись")
-                else listen(audio)
+        documents.addView(
+            inkButton(button("PDF или фото") { labs.importDocument() }, R.drawable.ic_paper).apply {
+                background = surface(Paper.page, 25, Paper.pine)
+                setPadding(dp(18), dp(10), dp(18), dp(10))
             }
         )
-        form.addView(
-            button("Расшифровать голос · OpenAI") {
-                val f = currentAudio
-                if (f == null || recorder != null) toast("Сначала завершите запись")
-                else
-                    consent(
-                        "Аудиозапись будет отправлена OpenAI. Другие записи не отправляются."
-                    ) { key, _ ->
-                        runJob("Расшифровка…") {
-                            val answer = withContext(Dispatchers.IO) { Cloud.transcribe(key, f) }
-                            val review =
-                                column().apply { setPadding(dp(20), dp(8), dp(20), dp(12)) }
-                            review.addView(button("Слушать оригинал") { listen(f) })
-                            val transcript = input(review, "Сверьте слова с записью", answer, true)
-                            AlertDialog.Builder(this@MainActivity)
-                                .setTitle("Проверить расшифровку")
-                                .setView(ScrollView(this@MainActivity).apply { addView(review) })
-                                .setNegativeButton("Отмена", null)
-                                .setPositiveButton("Добавить к заметке") { _, _ ->
-                                    val words = transcript.text.toString().trim()
-                                    if (words.isNotEmpty()) {
-                                        if (note.text.isNotBlank()) note.append("\n")
-                                        note.append(words)
-                                    }
-                                }
-                                .show()
-                        }
-                    }
+        documents.addView(
+            action(
+                if (files == 0) "Мои анализы"
+                else "Мои анализы · $files " + countWord(files, "файл", "файла", "файлов"),
+                R.drawable.ic_book,
+            ) {
+                labs.show()
             }
         )
-        form.addView(button("Прикрепить фото инструкции") { pickPhoto.launch("image/*") })
-        form.addView(
-            button("Предложить черновик · OpenAI") {
-                if (recorder != null) {
-                    toast("Сначала завершите запись")
-                    return@button
-                }
-                val content = note.text.toString()
-                val photo = currentPhoto
-                consent(
-                    "Будет отправлен только текст ниже и выбранное фото (если разрешите). Остальная история не отправляется.\n\n$content",
-                    photo != null,
-                ) { key, includePhoto ->
-                    if (content.isBlank() && !includePhoto) {
-                        toast("Добавьте текст или выберите фото для отправки")
-                        return@consent
-                    }
-                    runJob("Подготовка черновика…") {
-                        val answer =
-                            withContext(Dispatchers.IO) {
-                                Cloud.draft(key, content, if (includePhoto) photo else null)
-                            }
-                        draftReview(
-                            answer,
-                            content,
-                            photo,
-                            currentAudio,
-                            onApproved = { recapDialog?.dismiss() },
-                        )
-                    }
-                }
-            }
-        )
-        form.addView(
-            text(
-                "AI предлагает, вы утверждаете. Ключ и интернет не нужны для сохранения источника.",
-                12f,
-                muted,
-            )
-        )
-        val dialog =
-            AlertDialog.Builder(this)
-                .setTitle("После визита")
-                .setView(ScrollView(this).apply { addView(form) })
-                .setNegativeButton("Закрыть", null)
-                .setPositiveButton("Сохранить источник", null)
-                .create()
-        dialog.setOnShowListener {
-            dialog.getButton(-1).setOnClickListener {
-                if (recorder != null) {
-                    toast("Сначала остановите запись")
-                    return@setOnClickListener
-                }
-                if (note.text.isBlank() && currentPhoto == null && currentAudio == null) {
-                    toast("Добавьте текст, голос или фото")
-                    return@setOnClickListener
-                }
-                val r = sourceRecord(note.text.toString(), currentPhoto, currentAudio)
-                store.put(r)
-                dialog.dismiss()
-                render()
-                draftReview("", note.text.toString(), currentPhoto, currentAudio, r.getString("id"))
-            }
-        }
-        recapDialog = dialog
-        dialog.setOnDismissListener {
-            runCatching { recorder?.stop() }
-            recorder?.release()
-            recorder = null
-            store.purgeUnusedMedia()
-            currentPhoto = null
-            currentAudio = null
-        }
-        dialog.show()
-    }
-
-    private fun sourceRecord(note: String, photo: File?, audio: File?) =
-        JSONObject()
-            .put("kind", "source")
-            .put("title", "Источник после визита")
-            .put("note", note)
-            .put("source", "Слова пользователя / инструкция врача — без интерпретации")
-            .apply {
-                photo?.takeIf { it.exists() }?.let { put("photo", it.name) }
-                audio?.takeIf { it.exists() }?.let { put("audio", it.name) }
-            }
-
-    private fun draftReview(
-        draft: String,
-        original: String,
-        photo: File?,
-        audio: File?,
-        sourceId: String? = null,
-        onApproved: (() -> Unit)? = null,
-    ) {
-        val form = column().apply { setPadding(dp(20), dp(8), dp(20), dp(16)) }
-        form.addView(text("НЕПРОВЕРЕННЫЙ ЧЕРНОВИК · НЕ СОХРАНЁН", 11f, teal, true))
-        form.addView(
-            text(
-                "Проверьте каждое утверждение по источнику. Неразборчивая дата, срок или доза — НЕЯСНО: уточнить у врача. AI может ошибаться; даты задач автоматически не назначаются.",
-                13f,
-                Color.rgb(140, 83, 40),
-            )
-        )
-        val edit = input(form, "Подтвердите или исправьте текст", draft, true)
-        val title = input(form, "Следующий шаг (необязательно)")
-        form.addView(
-            text(
-                "Новая задача будет в ожидании, без даты. Добавляйте дату только по подтверждённому источнику.",
-                13f,
-                muted,
-            )
-        )
-        form.addView(
-            button("Прочитать черновик вслух") {
-                val engine = tts
-                if (engine == null || engine.setLanguage(Locale.forLanguageTag("ru")) < 0) {
-                    toast("Русский голос недоступен. Проверьте синтез речи в Android.")
-                    return@button
-                }
-                engine.speak(
-                    edit.text.toString(),
-                    android.speech.tts.TextToSpeech.QUEUE_FLUSH,
-                    null,
-                    "draft",
+        if (context.waiting.isNotEmpty()) {
+            rule(documents, 8, 7)
+            documents.addView(eyebrow("В ожидании · без срока"))
+            context.waiting.take(2).forEach { item ->
+                documents.addView(
+                    action(item.optString("title"), R.drawable.ic_clock) { detail(item) }
                 )
             }
-        )
-        AlertDialog.Builder(this)
-            .setTitle("Проверить и утвердить")
-            .setView(ScrollView(this).apply { addView(form) })
-            .setNegativeButton("Отменить", null)
-            .setPositiveButton("Утвердить") { _, _ ->
-                var id = sourceId
-                if (id == null) {
-                    val source = sourceRecord(original, photo, audio)
-                    store.put(source)
-                    id = source.getString("id")
-                }
-                if (edit.text.isNotBlank() || title.text.isNotBlank())
-                    store.put(
-                        JSONObject()
-                            .put("kind", "task")
-                            .put(
-                                "title",
-                                title.text.toString().ifBlank { "Уточнить следующий шаг" },
-                            )
-                            .put("note", edit.text.toString())
-                            .put("state", "waiting")
-                            .put("sourceId", id)
-                            .put("source", "Утверждено пользователем · срок не указан")
-                    )
-                onApproved?.invoke()
-                render()
-            }
-            .create()
-            .apply {
-                setOnDismissListener {
-                    tts?.stop()
-                    if (sourceId != null) store.purgeUnusedMedia()
-                }
-                show()
-            }
+            if (context.waiting.size > 2)
+                documents.addView(
+                    action("Все ожидания · ${context.waiting.size}") {
+                        links.allWaiting(context.waiting)
+                    }
+                )
+        }
+        body.addView(AdaptiveColumns(this, diary, documents, divided = true))
+        rule(body, 10, 10)
+        body.addView(action("История заботы · поиск", R.drawable.ic_book) { history.show() })
+        val shown = (planned + context.waiting).map { it.getString("id") }.toSet()
+        val recent =
+            records.filterNot { it.getString("id") in shown }.sortedByDescending(VisitTime::sortKey)
+        if (recent.isNotEmpty()) body.addView(eyebrow("Последние записи"))
+        recent.take(5).forEach { recordCard(body, it) }
+        if (recent.size > 5) body.addView(action("Вся история") { history.show() })
     }
 
-    private fun consent(
+    internal fun consent(
         message: String,
         hasPhoto: Boolean = false,
         action: (String, Boolean) -> Unit,
@@ -1505,90 +1413,102 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun settings() {
-        section(body, "Ваше пространство", "Всё дополнительное — по вашему выбору")
-        body.addView(button("Память и сводки помощника") { assistant.preferences() })
-        if (labs.hasAutomatic())
-            body.addView(button("Автораспознавание документов") { labs.automaticSettings() })
-        card(body) {
-            addView(text("Подключения", 20f, ink, true))
-            addView(
-                text(
-                    "Сон, шаги и тренировки загружаются по нажатию. Только чтение, без передачи в AI.",
-                    14f,
-                    muted,
-                )
+        body.addView(heading("Настройки", 35f))
+        val local = column()
+        val data = column()
+        rule(local, 12, 10)
+        local.addView(heading("Диалог и память", 24f))
+        priorities.settings(local) { render() }
+        local.addView(
+            action("Память и сводки помощника", R.drawable.ic_book) { assistant.preferences() }
+        )
+        rule(local)
+        local.addView(heading("Что показывать сегодня", 23f))
+        listOf(
+                "mind" to "Самочувствие",
+                "movement" to "Сон и движение",
+                "food" to "Еда и ритуалы",
+                "care" to "Забота",
             )
-            addView(button("Загрузить из Health Connect · 7 дней") { healthSetup() })
-            addView(
-                button(
-                    if (prefs.getBoolean("calendarImportConfirmed", false))
-                        "Обновить визиты · ${prefs.getInt("calendarDays",30)} дн."
-                    else "Календарь · найти визиты"
-                ) {
-                    calendarSetup()
-                }
-            )
-            addView(button("Календарь · настройки поиска") { calendarSetup(true) })
-            if (
-                store.records().any {
-                    it.optString("id").startsWith("calendar-") &&
-                        !it.optBoolean("userEdited") &&
-                        it.optString("state") != "done"
-                }
-            )
-                addView(button("Убрать прежний импорт календаря") { removeCalendarImports() })
-        }
-        card(body) {
-            addView(text("AI · свой ключ OpenAI", 20f, ink, true))
-            addView(
-                text(
-                    if (Vault(this@MainActivity).read() != null) "Ключ сохранён в Android Keystore"
-                    else "Не подключён · основные функции работают офлайн",
-                    14f,
-                    muted,
-                )
-            )
-            addView(button("Настроить AI") { aiSettings() })
-        }
-        card(body) {
-            addView(text("Что показывать сегодня", 20f, ink, true))
-            listOf(
-                    "mind" to "Самочувствие",
-                    "movement" to "Сон и движение",
-                    "food" to "Еда и ритуалы",
-                    "care" to "Забота",
-                )
-                .forEach { (key, label) ->
-                    addView(
-                        Switch(this@MainActivity).apply {
-                            text = label
-                            textSize = 16f
-                            isChecked = enabled(key)
-                            setPadding(0, dp(10), 0, dp(10))
-                            setOnCheckedChangeListener { _, b ->
-                                prefs.edit().putBoolean(key, b).apply()
-                            }
+            .forEach { (key, label) ->
+                local.addView(
+                    Switch(this).apply {
+                        text = label
+                        textSize = 16f
+                        setTextColor(ink)
+                        isChecked = enabled(key)
+                        minHeight = dp(51)
+                        switchPadding = dp(12)
+                        setOnCheckedChangeListener { _, on ->
+                            prefs.edit().putBoolean(key, on).apply()
                         }
-                    )
-                }
-        }
-        card(body) {
-            addView(text("Ваши данные", 20f, ink, true))
-            addView(
-                text(
-                    "Локальное хранение, резервное копирование Android отключено. Экспорт содержит личные данные и вложения: выбирайте безопасное место.",
-                    14f,
-                    muted,
+                    }
                 )
+            }
+        rule(data, 12, 10)
+        data.addView(heading("Подключения", 24f))
+        data.addView(
+            text(
+                "Только по запросу. Данные устройств и календаря останутся на телефоне.",
+                15f,
+                muted,
             )
-            addView(
-                button("Экспортировать ZIP") {
-                    exportFile.launch("tiho-export-${LocalDate.now()}.zip")
-                }
+        )
+        data.addView(
+            action("Загрузить из Health Connect · 7 дней", R.drawable.ic_pulse) { healthSetup() }
+        )
+        data.addView(
+            action(
+                if (prefs.getBoolean("calendarImportConfirmed", false))
+                    "Обновить визиты · ${prefs.getInt("calendarDays",30)} дн."
+                else "Календарь · найти визиты",
+                R.drawable.ic_calendar,
+            ) {
+                calendarSetup()
+            }
+        )
+        data.addView(action("Календарь · настройки поиска") { calendarSetup(true) })
+        if (
+            store.records().any {
+                it.optString("id").startsWith("calendar-") &&
+                    !it.optBoolean("userEdited") &&
+                    it.optString("state") != "done"
+            }
+        )
+            data.addView(action("Убрать прежний импорт календаря") { removeCalendarImports() })
+        rule(data)
+        data.addView(heading("OpenAI", 23f))
+        val connected = Vault(this).read() != null
+        data.addView(
+            text(
+                if (connected) "Ключ зашифрован на телефоне."
+                else "Без ключа работают дневник, голосовые заметки и ответы по записям.",
+                15f,
+                muted,
             )
-            addView(
-                button("Удалить все данные") {
-                    AlertDialog.Builder(this@MainActivity)
+        )
+        data.addView(
+            action(if (connected) "Управление ключом" else "Настроить OpenAI") { aiSettings() }
+        )
+        if (labs.hasAutomatic())
+            data.addView(action("Автораспознавание документов") { labs.automaticSettings() })
+        rule(data)
+        data.addView(heading("Ваши данные", 23f))
+        data.addView(
+            text(
+                "Резервное копирование Android выключено. В ZIP будут записи и вложения. Выберите безопасное место.",
+                15f,
+                muted,
+            )
+        )
+        data.addView(
+            action("Экспортировать ZIP", R.drawable.ic_paper) {
+                exportFile.launch("tiho-export-${LocalDate.now()}.zip")
+            }
+        )
+        data.addView(
+            action("Удалить все данные", arrow = false) {
+                    AlertDialog.Builder(this)
                         .setTitle("Удалить всё с устройства?")
                         .setMessage(
                             "Записи, вложения, напоминания, настройки и ключ будут удалены. Ранее сделанные экспорты останутся у вас."
@@ -1597,27 +1517,32 @@ class MainActivity : ComponentActivity() {
                         .setPositiveButton("Удалить всё") { _, _ ->
                             documentState.clearReview()
                             assistant.erase()
+                            visitNote.clear()
                             store.clear()
-                            Vault(this@MainActivity).clear()
+                            receipt = null
+                            timelinePosition.reset()
+                            offsets.fill(0)
+                            Vault(this).clear()
                             prefs.edit().clear().commit()
                             render()
                             toast("Локальные данные удалены")
                         }
                         .show()
                 }
+                .apply { setTextColor(Paper.error) }
+        )
+        rule(local)
+        local.addView(heading("Тихо ${BuildConfig.VERSION_NAME}", 22f))
+        local.addView(action("Проверить обновление") { Updater(this).check() })
+        local.addView(
+            text(
+                "Открытый проект · Apache-2.0\nДневник не заменяет консультацию специалиста.",
+                14f,
+                muted,
             )
-        }
-        card(body) {
-            addView(text("Тихо ${BuildConfig.VERSION_NAME}", 20f, ink, true))
-            addView(button("Проверить обновление") { Updater(this@MainActivity).check() })
-            addView(
-                text(
-                    "Открытый проект · Apache-2.0\nНе медицинское устройство и не замена специалисту.",
-                    12f,
-                    muted,
-                )
-            )
-        }
+        )
+        body.addView(AdaptiveColumns(this, local, data, divided = true))
+
         if (BuildConfig.DEBUG)
             body.addView(
                 button("Тестовая вымышленная неделя") {
@@ -1646,7 +1571,7 @@ class MainActivity : ComponentActivity() {
                 setSaveEnabled(false)
                 imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
             }
-        val feedback = text("", 15f, Color.rgb(152, 55, 35), true).apply { visibility = View.GONE }
+        val feedback = text("", 15f, Paper.error, true).apply { visibility = View.GONE }
         form.addView(feedback)
         form.addView(
             text(

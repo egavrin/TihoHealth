@@ -3,238 +3,374 @@ package app.tiho.health
 import android.graphics.Color
 import android.view.Gravity
 import android.widget.LinearLayout
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
+import java.time.*
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.roundToInt
 import org.json.JSONObject
 
-/** A small local brief composed only from the sections enabled on Today. */
-internal class TodayOverview(private val a: MainActivity, private val records: List<JSONObject>) {
-    private val teal = Color.rgb(28, 102, 88)
-    private val muted = Color.rgb(79, 102, 93)
-    private val ink = Color.rgb(30, 58, 54)
-    private val today = LocalDate.now()
-    private val week = DaySeries(records, 7, today)
-    private val order =
+internal fun countWord(n: Int, one: String, few: String, many: String): String =
+    when {
+        n % 100 in 11..14 -> many
+        n % 10 == 1 -> one
+        n % 10 in 2..4 -> few
+        else -> many
+    }
+
+internal fun Metric.readable(value: Double): String {
+    if (this != Metric.SLEEP) return withUnit(value)
+    val minutes = (value * 60).roundToInt()
+    return if (minutes % 60 == 0) "${minutes/60} ч" else "${minutes/60} ч ${minutes%60} мин"
+}
+
+internal fun Series.coverage(): String {
+    val n = current.size
+    val unit =
+        if (metric == Metric.SLEEP) countWord(n, "ночь", "ночи", "ночей")
+        else countWord(n, "день", "дня", "дней")
+    return "$n $unit из $days"
+}
+
+/** One prioritisation rule for the page and a direct question. Waiting has no due date. */
+internal class DailyContext(val records: List<JSONObject>, val today: LocalDate = LocalDate.now()) {
+    val week = DaySeries(records, 7, today)
+    private val byUpdate =
         compareByDescending<JSONObject> { it.optString("modifiedAt", it.optString("date")) }
     private val visits =
         records.filter { it.optString("kind") == "visit" && it.optString("state") != "done" }
-    private val past = visits.filter { VisitTime.past(it, today) }.maxByOrNull(VisitTime::sortKey)
-    private val next = visits.filter { !VisitTime.past(it, today) }.minByOrNull(VisitTime::sortKey)
-    private val waiting =
+    val next = visits.filterNot { VisitTime.past(it, today) }.minByOrNull(VisitTime::sortKey)
+    val past = visits.filter { VisitTime.past(it, today) }.maxByOrNull(VisitTime::sortKey)
+    val waiting =
         records
             .filter(CareLinks::waiting)
             .sortedWith(
-                compareByDescending<JSONObject> { CareLinks.ids(it).isNotEmpty() }.then(order)
+                compareByDescending<JSONObject> { CareLinks.ids(it).isNotEmpty() }.then(byUpdate)
             )
-    private val pending = waiting.firstOrNull()
-    private val priorityVisit = next?.takeIf { VisitTime.day(it) <= today.plusDays(1).toString() }
-    private val focusesTask = priorityVisit == null && past == null && pending != null
-    private val stillWaiting = if (focusesTask) waiting.drop(1) else waiting
-
-    private data class Step(
-        val name: String,
-        val why: String,
-        val tap: String,
-        val perform: () -> Unit,
-    )
-
-    private fun step(add: () -> Unit): Step {
-        fun appointment(visit: JSONObject) =
-            Step(
-                "Подготовиться к встрече",
-                "${a.recordedDate(visit)} · ${visit.getString("title")}. Соберите вопросы и результаты в одной заметке.",
-                "Заметка к визиту  →",
-            ) {
-                a.history.brief(visit)
+    val scheduled =
+        records
+            .filter {
+                it.optString("kind") == "task" &&
+                    it.has("remindAt") &&
+                    it.optString("state") == "planned"
             }
-        if (priorityVisit != null) return appointment(priorityVisit)
-        if (past != null)
-            return Step(
-                "Вернуться к встрече",
-                "${a.recordedDate(past)} · ${past.getString("title")}. Итог ещё не отмечен.",
-                "Уточнить итог встречи  →",
-            ) {
-                a.detail(past)
-            }
-        if (pending != null) {
-            val linked = CareLinks.ids(pending).size
-            val why =
-                when {
-                    linked > 0 ->
-                        "Документов по делу · $linked. Можно открыть их и проверить следующий шаг."
-                    pending.optString("kind") == "result" ->
-                        "Результат пока в ожидании. Если он уже пришёл, поделитесь файлом из почты."
-                    else ->
-                        "С ${a.dateLabel(pending.getString("date"))} дело остаётся открытым. Можно проверить источник или приложить документ."
-                }
-            return Step(
-                pending.getString("title"),
-                why,
-                if (linked > 0) "Открыть дело и результат  →" else "Открыть дело  →",
-            ) {
-                a.detail(pending)
-            }
+            .sortedBy { it.optLong("remindAt") }
+    val lead: JSONObject? = run {
+        val soon = next?.takeIf { VisitTime.day(it) <= today.plusDays(1).toString() }
+        val due =
+            scheduled.firstOrNull()?.takeIf { VisitTime.day(it) <= today.plusDays(1).toString() }
+        listOfNotNull(soon, due).minByOrNull(VisitTime::sortKey)
+            ?: next?.takeIf { VisitTime.day(it) <= today.plusDays(7).toString() }
+            ?: past
+            ?: scheduled.firstOrNull()
+            ?: next
+    }
+    val changed: List<JSONObject> by lazy {
+        val sources =
+            records.mapNotNull { it.optString("sourceId").takeIf(String::isNotBlank) }.toSet()
+        val metrics = Metric.entries.map { it.key }.toSet()
+        records.asReversed().sortedWith(byUpdate).filter { r ->
+            val date = changedDay(r)
+            r != lead &&
+                !CareLinks.waiting(r) &&
+                r.optString("kind") !in metrics &&
+                r.optString("id") !in sources &&
+                date >= week.from.toString() &&
+                date <= today.toString()
         }
-        if (next != null) return appointment(next)
-        val old = week.lastDay
-        if (old != null && old < week.from)
-            return Step(
-                "Вернуться к записям",
-                "Последняя числовая отметка · ${a.dateLabel(old.toString())}. За семь дней новых значений нет.",
-                "Посмотреть месяц  →",
-            ) {
-                Insights.show(a, 30)
-            }
-        if (week.populated().any { it.enough })
-            return Step(
-                "Сравнить две недели",
-                "Есть отметки за обе недели. Можно посмотреть, что изменилось, и проверить данные по дням.",
-                "Что изменилось  →",
-            ) {
-                Insights.show(a, 7)
-            }
-        return Step(
-            "Что хочется запомнить?",
-            "Запишите мысль или наблюдение. Достаточно одной фразы.",
-            "Добавить запись  +",
-            add,
-        )
+    }
+    /** Several results from one attachment are a single change, linked to the original. */
+    val recentGroups by lazy {
+        val files =
+            records
+                .filter { it.optString("kind") == "labSource" }
+                .associateBy { it.getString("id") }
+        changed.groupBy { r ->
+            if (r.optString("kind") == "lab") files[r.optString("sourceId")] ?: r else r
+        }
     }
 
-    private fun mainCard(parent: LinearLayout, add: () -> Unit) =
-        with(a) {
-            val step = step(add)
-            card(parent, Color.rgb(226, 236, 222)) {
-                val heading = row()
-                val words = column()
-                words.addView(
-                    text(
-                        if (focusesTask) "В ОЖИДАНИИ  ·  БЕЗ СРОКА" else "СЛЕДУЮЩИЙ ШАГ",
-                        11f,
-                        teal,
-                        true,
-                    )
-                )
-                words.addView(text(step.name, 22f, ink, true))
-                heading.addView(words, LinearLayout.LayoutParams(0, -2, 1f))
-                heading.addView(CalmLandscape(a), LinearLayout.LayoutParams(dp(80), dp(56)))
-                addView(heading)
-                addView(text(step.why, 14f, muted))
-                addView(button(step.tap, true, step.perform))
+    fun changedDay(r: JSONObject) =
+        runCatching {
+                Instant.parse(r.getString("modifiedAt"))
+                    .atZone(ZoneId.systemDefault())
+                    .toLocalDate()
+                    .toString()
             }
-            if (stillWaiting.isNotEmpty())
-                card(parent) {
-                    val label =
-                        if (focusesTask) "ЕЩЁ В ОЖИДАНИИ  ·  ${stillWaiting.size}     Все  ›"
-                        else if (waiting.size == 1) "В ОЖИДАНИИ  ·  1"
-                        else "В ОЖИДАНИИ  ·  ${waiting.size}     Все  ›"
-                    addView(text(label, 12f, teal, true))
-                    stillWaiting.take(2).forEach { r ->
-                        addView(text(r.getString("title"), 16f, ink, true))
-                        val extra =
-                            if (CareLinks.ids(r).isNotEmpty()) "Есть документ" else "Без срока"
-                        addView(
+            .getOrElse { r.optString("date") }
+}
+
+/** A chart is always accompanied by a spoken description and an actual source list. */
+internal fun MainActivity.weekPlot(
+    s: Series,
+    compact: Boolean = false,
+    click: (() -> Unit)? = null,
+): LinearLayout {
+    val group = column()
+    val facts = column()
+    facts.addView(text("${s.metric.title} за неделю", 16f, Paper.ink, true))
+    facts.addView(heading(s.metric.readable(s.average()), if (compact) 24f else 29f))
+    facts.addView(text(s.coverage(), 14f, Paper.muted))
+    val chart = column()
+    chart.addView(DayPlot(this, s), LinearLayout.LayoutParams(-1, dp(if (compact) 62 else 88)))
+    val ticks = row()
+    val showSleepTimes =
+        !compact && s.metric == Metric.SLEEP && resources.configuration.fontScale <= 1.12f
+    for (i in 0 until s.days) {
+        val date = s.start.plusDays(i.toLong())
+        val label =
+            date.format(
+                DateTimeFormatter.ofPattern(if (compact) "EE" else "d", Locale.forLanguageTag("ru"))
+            )
+        val value =
+            s.current[date]?.let { reading ->
+                val minutes = (reading.value * 60).roundToInt()
+                "${minutes/60}:" + (minutes % 60).toString().padStart(2, '0')
+            } ?: "—"
+        val tick = if (showSleepTimes) "$value\n$label" else label
+        ticks.addView(
+            text(tick, 12f, Paper.muted).apply {
+                gravity = Gravity.CENTER
+                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },
+            LinearLayout.LayoutParams(0, -2, 1f),
+        )
+    }
+    if (s.days == 7) chart.addView(ticks)
+    if (compact) group.addView(AdaptiveColumns(this, facts, chart, 295, 1.18f))
+    else {
+        group.addView(facts)
+        group.addView(chart, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+    }
+    if (click != null) {
+        group.background = surface(Color.TRANSPARENT, 12)
+        group.isFocusable = true
+        group.setOnClickListener { click() }
+    }
+    return group
+}
+
+internal class TodayOverview(private val a: MainActivity, private val records: List<JSONObject>) {
+    private val day = DailyContext(records)
+
+    private fun highlight(parent: LinearLayout, add: () -> Unit): Boolean =
+        with(a) {
+            parent.addView(heading("Сегодня", 41f))
+            parent.addView(landscape(), LinearLayout.LayoutParams(-1, -2))
+            rule(parent, 8, 10)
+            val lead = day.lead
+            val waiting = day.waiting
+            val empty = records.isEmpty()
+            val repeat =
+                if (lead == null && waiting.isEmpty())
+                    assistant.mealIdea(records)?.takeIf {
+                        it.food.optString("date") < day.today.toString()
+                    }
+                else null
+            when {
+                lead?.optString("kind") == "task" -> {
+                    val past = lead.optLong("remindAt") < System.currentTimeMillis()
+                    parent.addView(eyebrow(if (past) "Срок прошёл" else "Напоминание"))
+                    parent.addView(heading(lead.optString("title")))
+                    parent.addView(text(recordedDate(lead), 15f, Paper.muted))
+                    parent.addView(button("Открыть напоминание", true) { detail(lead) })
+                }
+                lead != null -> {
+                    val past = lead === day.past
+                    val date = LocalDate.parse(VisitTime.day(lead))
+                    val whenWord =
+                        when (date) {
+                            day.today -> "сегодня"
+                            day.today.plusDays(1) -> "завтра"
+                            else ->
+                                if (date <= day.today.plusDays(6))
+                                    listOf(
+                                        "в понедельник",
+                                        "во вторник",
+                                        "в среду",
+                                        "в четверг",
+                                        "в пятницу",
+                                        "в субботу",
+                                        "в воскресенье",
+                                    )[date.dayOfWeek.value - 1]
+                                else dateLabel(date.toString())
+                        }
+                    parent.addView(
+                        heading(if (past) "Как прошла встреча?" else "К визиту $whenWord", 27f)
+                    )
+                    parent.addView(
+                        action(
+                                recordedDate(lead) + " · " + lead.optString("title"),
+                                R.drawable.ic_calendar,
+                            ) {
+                                detail(lead)
+                            }
+                            .apply {
+                                textSize = 15f
+                                setTextColor(Paper.muted)
+                                contentDescription = "Открыть визит · " + text
+                            }
+                    )
+                    parent.addView(
+                        button(if (past) "Уточнить итог встречи" else "Собрать вопросы  →", true) {
+                                if (past) detail(lead) else history.brief(lead, visibleOnly = true)
+                            }
+                            .apply {
+                                background = surface(Paper.pine, 25)
+                                textSize = 16f
+                                setPadding(dp(22), dp(10), dp(22), dp(10))
+                            },
+                        LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(6) },
+                    )
+                }
+                empty -> {
+                    parent.addView(heading("Что хочется запомнить?", 25f))
+                    parent.addView(
+                        text(
+                            "Скажите или напишите пару слов о дне. Вы сами решаете, что оставить в дневнике.",
+                            16f,
+                            Paper.muted,
+                        )
+                    )
+                    parent.addView(action("Добавить запись", R.drawable.ic_plus) { add() })
+                }
+                repeat != null -> {
+                    val meal = repeat.food
+                    parent.addView(eyebrow("Питание · из памяти"))
+                    parent.addView(heading("Подойдёт знакомое блюдо?", 24f))
+                    parent.addView(text(repeat.why, 15f, Paper.muted))
+                    parent.addView(
+                        action(
+                            meal.optString("title") + " · " + recordedDate(meal),
+                            R.drawable.ic_diet,
+                        ) {
+                            detail(meal)
+                        }
+                    )
+                    parent.addView(
+                        action("Не предлагать блюда", arrow = false) {
+                            priorities.setSuggestions(false)
+                            refresh()
+                        }
+                    )
+                }
+                waiting.isNotEmpty() -> {
+                    parent.addView(heading("Пока ждём ответа", 25f))
+                    parent.addView(
+                        text(
+                            "Срок не указан. Когда придёт документ, его можно прикрепить к нужной записи.",
+                            15f,
+                            Paper.muted,
+                        )
+                    )
+                }
+                else -> {
+                    parent.addView(
+                        heading(
+                            if (a.enabled("care")) "Ближайших дел нет" else "День в записях",
+                            25f,
+                        )
+                    )
+                    if (day.week.populated().isEmpty())
+                        parent.addView(
                             text(
-                                "$extra · добавлено ${a.dateLabel(r.getString("date"))}",
-                                12f,
-                                muted,
+                                "Можно оставить заметку или просто закрыть дневник.",
+                                16f,
+                                Paper.muted,
                             )
                         )
-                    }
-                    setOnClickListener {
-                        if (waiting.size == 1) detail(waiting.first())
-                        else links.allWaiting(waiting)
-                    }
                 }
+            }
+            if (waiting.isNotEmpty()) {
+                val first = waiting.first()
+                val count = waiting.size
+                val detail = if (CareLinks.ids(first).isNotEmpty()) "Есть документ" else "Без срока"
+                val label =
+                    if (count == 1) "В ожидании · без срока\n" + first.optString("title")
+                    else "В ожидании · $count"
+                parent.addView(
+                    action(label, R.drawable.ic_clock) {
+                            if (count == 1) a.detail(first) else links.allWaiting(waiting)
+                        }
+                        .apply {
+                            setTextColor(Paper.ink)
+                            contentDescription = "$label. $detail. Открыть"
+                        }
+                )
+            }
+            !empty
         }
 
-    private fun changes(parent: LinearLayout) =
+    private fun context(parent: LinearLayout) =
         with(a) {
-            val marked = week.populated()
-            val last = week.lastDay
-            val referenced =
-                records.mapNotNull { it.optString("sourceId").takeIf(String::isNotBlank) }.toSet()
-            val measures = Metric.entries.map(Metric::key).toSet()
-            val changed =
-                records
-                    .asReversed()
-                    .sortedWith(order)
-                    .filterNot {
-                        it.optString("kind") in measures ||
-                            CareLinks.waiting(it) ||
-                            (it.optString("kind") == "source" && it.optString("id") in referenced)
+            val week = day.week
+            val series = priorities.series(week) ?: week.populated().firstOrNull()
+            if (series != null) {
+                rule(parent, 7, 9)
+                parent.addView(weekPlot(series, true) { Insights.openMetric(a, series) })
+            } else if (week.lastDay != null) {
+                rule(parent, 7, 9)
+                parent.addView(heading("За неделю нет отметок", 21f))
+                parent.addView(
+                    action(
+                        "Последняя · " + dateLabel(week.lastDay.toString()),
+                        R.drawable.ic_book,
+                    ) {
+                        Insights.show(a, 30, visibleOnly = true)
                     }
-                    .take(2)
-            if (marked.isEmpty() && changed.isEmpty() && last == null) return@with
-            card(parent) {
-                addView(text("ЧТО ИЗМЕНИЛОСЬ", 11f, teal, true))
-                if (marked.isNotEmpty()) {
-                    addView(text("Среднее за неделю · ${week.period()}", 14f, muted))
-                    val top = marked.sortedByDescending { it.enough }.take(2)
-                    val pair =
-                        if (top.size == 1) Insights.tile(a, top.first(), true)
-                        else
-                            AdaptiveColumns(
-                                a,
-                                Insights.tile(a, top[0], true),
-                                Insights.tile(a, top[1], true),
-                                minWidthDp = 274,
-                                maxScale = 1.25f,
-                                firstOnlyWhenCompact = true,
-                            )
-                    addView(
-                        pair,
-                        LinearLayout.LayoutParams(-1, -2).apply {
-                            topMargin = dp(4)
-                            bottomMargin = dp(6)
-                        },
-                    )
-                    addView(
-                        text(
-                            "Пропуски не считаем нулями. Нажмите на показатель, чтобы сверить дни.",
-                            12f,
-                            muted,
-                        )
-                    )
-                } else if (last != null) {
-                    addView(text("За неделю нет отметок", 17f, ink, true))
-                    addView(
-                        text(
-                            "Последняя · ${a.dateLabel(last.toString())}. Пропуски не считаем нулями.",
-                            13f,
-                            muted,
-                        )
-                    )
+                )
+            }
+            val changes = day.recentGroups
+            if (changes.isNotEmpty()) {
+                rule(parent, 11, 8)
+                parent.addView(eyebrow("Изменения за 7 дней  ·  ${changes.size}"))
+                fun label(record: JSONObject, items: List<JSONObject>): String {
+                    val kind = record.optString("kind")
+                    val dates =
+                        items
+                            .filter { it.optString("kind") == "lab" }
+                            .map { recordedDate(it) }
+                            .distinct()
+                    val name = record.optString("title")
+                    val added = dateLabel(day.changedDay(items.first()))
+                    if (dates.isNotEmpty() && kind == "labSource") {
+                        val n = items.size
+                        val period = dates.singleOrNull()?.let { " · $it" }.orEmpty()
+                        return "$name\n$n " +
+                            countWord(n, "показатель", "показателя", "показателей") +
+                            period +
+                            "\nОбновлено $added"
+                    }
+                    val source = recordedDate(record)
+                    val type = kindLabel(kind)
+                    val whenLabel =
+                        if (added == source || kind == "labSource") "$type · $source"
+                        else "$type · $source · изменено $added"
+                    val closed = if (record.optString("state") == "done") " · завершено" else ""
+                    return "$name\n$whenLabel$closed"
                 }
-                changed.forEach { r ->
-                    val changedOn =
-                        runCatching {
-                                LocalDate.ofInstant(
-                                        Instant.parse(r.getString("modifiedAt")),
-                                        ZoneId.systemDefault(),
-                                    )
-                                    .toString()
+                for ((record, items) in changes.entries.take(2)) {
+                    parent.addView(
+                        action(label(record, items)) { detail(record) }
+                            .apply {
+                                setTextColor(Paper.ink)
+                                textSize = 15f
                             }
-                            .getOrElse { r.optString("date") }
-                    val line =
-                        column().apply {
-                            minimumHeight = dp(48)
-                            gravity = Gravity.CENTER_VERTICAL
-                            val extra =
-                                if (r.optString("kind") == "visit") "Встреча · " + recordedDate(r)
-                                else kindLabel(r.optString("kind"))
-                            addView(text(r.getString("title"), 15f, ink, true))
-                            val caption =
-                                if (r.has("modifiedAt"))
-                                    "$extra · обновлено ${dateLabel(changedOn)}"
-                                else if (r.optString("kind") == "visit") extra
-                                else "$extra · ${dateLabel(changedOn)}"
-                            addView(text(caption, 12f, muted))
-                            setOnClickListener { detail(r) }
-                        }
-                    addView(line)
+                    )
                 }
+                if (changes.size > 2)
+                    parent.addView(
+                        action("Все изменения · ${changes.size}") {
+                            val all = changes.entries.toList()
+                            android.app.AlertDialog.Builder(a)
+                                .setTitle("Изменения за 7 дней")
+                                .setItems(all.map { label(it.key, it.value) }.toTypedArray()) { _, i
+                                    ->
+                                    detail(all[i].key)
+                                }
+                                .setNegativeButton("Закрыть", null)
+                                .show()
+                        }
+                    )
             }
         }
 
@@ -242,14 +378,10 @@ internal class TodayOverview(private val a: MainActivity, private val records: L
         with(a) {
             val left = column()
             val right = column()
-            mainCard(left, add)
-            changes(right)
-            parent.addView(AdaptiveColumns(a, left, right), LinearLayout.LayoutParams(-1, -2))
-            // A second add button is redundant when the main action already creates a note.
-            pending != null ||
-                past != null ||
-                next != null ||
-                week.lastDay?.let { it < week.from } == true ||
-                week.populated().any { it.enough }
+            val offer = highlight(left, add)
+            context(right)
+            parent.addView(AdaptiveColumns(a, left, right, divided = true))
+            rule(parent, 12, 11)
+            offer
         }
 }

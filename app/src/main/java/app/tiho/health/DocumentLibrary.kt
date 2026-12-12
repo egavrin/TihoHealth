@@ -23,10 +23,10 @@ internal class DocumentLibrary(
     private val openEntry: (JSONObject) -> Unit,
     private val openPage: (JSONObject, Int) -> Unit,
 ) {
-    private val green = Color.rgb(28, 102, 88)
-    private val muted = Color.rgb(78, 103, 94)
-    private val pale = Color.rgb(229, 239, 229)
-    private val surface = Color.rgb(244, 247, 241)
+    private val green = Paper.pine
+    private val muted = Paper.muted
+    private val pale = Paper.faint
+    private val surface = Paper.sand
     private val search = DocumentSearch(a)
     private val linked =
         a.store
@@ -278,7 +278,7 @@ internal class DocumentLibrary(
                     hint = "Показатель, файл или текст PDF"
                     contentDescription = "Поиск по документам и показателям"
                     textSize = 16f
-                    setTextColor(Color.rgb(30, 58, 54))
+                    setTextColor(Paper.ink)
                     setHintTextColor(muted)
                     background = null
                     setPadding(dp(4), 0, dp(2), 0)

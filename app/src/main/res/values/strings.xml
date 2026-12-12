@@ -1,0 +1,15 @@
+<resources>
+    <string name="pdf_page">Страница %1$d из %2$d</string>
+    <string name="remind_around">Напомнить около %1$s</string>
+    <string name="talk">Говорить</string>
+    <string name="write">Написать</string>
+    <string name="finish_writing">Дописать</string>
+    <string name="draft">Черновик</string>
+    <string name="voice_draft">Голосовой черновик</string>
+    <string-array name="destinations">
+        <item>Сегодня</item>
+        <item>Лента</item>
+        <item>Забота</item>
+        <item>Настройки</item>
+    </string-array>
+</resources>

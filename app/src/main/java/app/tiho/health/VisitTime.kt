@@ -15,7 +15,9 @@ internal object VisitTime {
     private val short = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 
     fun instant(r: JSONObject): Instant? =
-        if (r.optString("kind") == "visit" && r.has("visitAt"))
+        if (r.optString("kind") == "task" && r.has("remindAt"))
+            Instant.ofEpochMilli(r.getLong("remindAt"))
+        else if (r.optString("kind") == "visit" && r.has("visitAt"))
             Instant.ofEpochMilli(r.getLong("visitAt"))
         else null
 

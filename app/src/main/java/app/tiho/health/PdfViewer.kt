@@ -3,7 +3,6 @@ package app.tiho.health
 import android.app.AlertDialog
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -31,7 +30,7 @@ internal class PdfViewer(private val a: MainActivity, private val file: File) {
                 stateListAnimator = null
             }
     private lateinit var dialog: AlertDialog
-    private val info = a.text("", 13f, Color.rgb(70, 98, 90)).apply { gravity = Gravity.CENTER }
+    private val info = a.text("", 13f, Paper.muted).apply { gravity = Gravity.CENTER }
 
     private fun arrow(label: String, hint: String, delta: Int) =
         a.button(label) { load(current + delta) }
@@ -47,7 +46,7 @@ internal class PdfViewer(private val a: MainActivity, private val file: File) {
             val panel = column().apply { setPadding(dp(14), dp(10), dp(14), dp(6)) }
             image.adjustViewBounds = false
             image.onPageSwipe = { delta -> if (count > 1) load(current + delta) }
-            image.setBackgroundColor(Color.rgb(240, 243, 238))
+            image.setBackgroundColor(Paper.sand)
             panel.addView(image, LinearLayout.LayoutParams(-1, 0, 1f))
             panel.addView(info)
             controls.addView(back, LinearLayout.LayoutParams(dp(50), dp(48)))
@@ -86,7 +85,7 @@ internal class PdfViewer(private val a: MainActivity, private val file: File) {
         field.isSingleLine = true
         field.selectAll()
         val errorText =
-            a.text("", 14f, Color.rgb(141, 52, 36)).apply {
+            a.text("", 14f, Paper.error).apply {
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
                 visibility = View.GONE
             }
@@ -147,7 +146,7 @@ internal class PdfViewer(private val a: MainActivity, private val file: File) {
                     info.text =
                         if (count == 1) "Коснитесь страницы, чтобы увеличить."
                         else "Листайте вбок. Нажмите номер для перехода."
-                    number.text = "Страница $page из $count"
+                    number.text = a.getString(R.string.pdf_page, page, count)
                     number.isEnabled = count > 1
                     back.isEnabled = page > 1
                     next.isEnabled = page < count

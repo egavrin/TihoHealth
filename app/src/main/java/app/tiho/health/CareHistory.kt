@@ -1,7 +1,6 @@
 package app.tiho.health
 
 import android.app.AlertDialog
-import android.graphics.Color
 import android.text.Editable
 import android.text.TextWatcher
 import android.widget.ArrayAdapter
@@ -17,7 +16,7 @@ import org.json.JSONObject
 internal class CareHistory(private val a: MainActivity) {
     private val kinds = setOf("visit", "source", "task", "result", "lab", "labSource")
     private val filters = listOf("Всё", "Визиты", "Анализы", "Источники", "Шаги", "Заметки")
-    private val muted = Color.rgb(102, 119, 112)
+    private val muted = Paper.muted
 
     private fun isQuestion(r: JSONObject) =
         r.optBoolean("careQuestion") ||
@@ -225,12 +224,20 @@ internal class CareHistory(private val a: MainActivity) {
                         )
                         .filter { it.isNotBlank() }
                         .joinToString(" · ")
+                "sleep" ->
+                    if (r.optDouble("value").isFinite())
+                        "Сон · " + Metric.SLEEP.readable(r.optDouble("value"))
+                    else r.optString("title")
                 else ->
                     listOf(
                             r.optString("title"),
                             r.optString("value"),
                             r.optString("unit"),
-                            if (r.optString("source").startsWith("Health Connect")) ""
+                            if (
+                                r.optString("source").startsWith("Health Connect") ||
+                                    r.optString("note") == r.optString("title")
+                            )
+                                ""
                             else r.optString("note"),
                         )
                         .filter { it.isNotBlank() }
@@ -239,8 +246,8 @@ internal class CareHistory(private val a: MainActivity) {
         return "• ${date(r)} · ${short(value, 170)} [$source]"
     }
 
-    fun brief(visit: JSONObject? = null) {
-        val records = a.store.records()
+    fun brief(visit: JSONObject? = null, visibleOnly: Boolean = false) {
+        val records = a.store.records().filter { !visibleOnly || a.enabled(a.domain(it)) }
         val visitDate =
             visit?.let(VisitTime::day)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         fun recent(r: JSONObject): Boolean {
@@ -260,10 +267,7 @@ internal class CareHistory(private val a: MainActivity) {
                 .toList()
         val labs = picked(8) { it.optString("kind") == "lab" }
         val questions = picked(3, ::isQuestion)
-        val actions =
-            picked(3) {
-                it.optString("kind") in setOf("task", "result") && it.optString("state") != "done"
-            }
+        val actions = picked(3) { CareLinks.waiting(it) }
         val observations =
             picked(3) {
                 it.optString("kind") in

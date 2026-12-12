@@ -6,55 +6,136 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.core.widget.doAfterTextChanged
-import java.util.Locale
 import org.json.JSONObject
 
-/** A single card design for care lists and recycled rows of the complete diary. */
-internal class RecordTile(private val a: MainActivity) : LinearLayout(a) {
-    private val teal = Color.rgb(28, 102, 88)
-    private val muted = Color.rgb(84, 108, 98)
-    private val date = a.text("", 11f, teal, true)
-    private val name = a.text("", 20f, bold = true)
-    private val amount = a.text("", 20f)
-    private val note = a.text("", 14f, muted)
-    private val origin = a.text("", 12f, muted)
-    private val container =
-        a.card(this) {
-            addView(date)
-            addView(this@RecordTile.name)
-            addView(amount)
-            addView(this@RecordTile.note)
-            addView(this@RecordTile.origin)
+/** Keep only view state. Never write a search query to storage or analytics. */
+internal class TimelinePosition {
+    var query = ""
+    private var firstId: String? = null
+    private var y = 0
+    private var list: ListView? = null
+
+    fun reset() {
+        query = ""
+        firstId = null
+        y = 0
+        list = null
+    }
+
+    fun toStart() {
+        list?.setSelection(0)
+    }
+
+    fun capture() {
+        list?.let { view ->
+            val record = view.getItemAtPosition(view.firstVisiblePosition) as? JSONObject
+            firstId = record?.optString("id")
+            y = view.getChildAt(0)?.top ?: 0
         }
+    }
+
+    fun detach() {
+        list = null
+    }
+
+    fun bind(view: ListView, rows: List<JSONObject>) {
+        list = view
+        val index = rows.indexOfFirst { it.optString("id") == firstId }
+        if (index >= 0) view.setSelectionFromTop(index, y)
+    }
+
+    fun save(out: android.os.Bundle) {
+        out.putString("filter", query.take(512))
+        out.putString("row", firstId)
+        out.putInt("rowY", y)
+    }
+
+    fun restore(state: android.os.Bundle) {
+        query = state.getString("filter").orEmpty()
+        firstId = state.getString("row")
+        y = state.getInt("rowY")
+    }
+}
+
+/**
+ * The vertical rule also connects the recycled items. Text, dates and actions stay native views.
+ */
+internal class RecordTile(private val a: MainActivity) : LinearLayout(a) {
+    private val date = a.text("", 13f, Paper.pine, true)
+    private val name = a.heading("", 21f).apply { isAccessibilityHeading = false }
+    private val note = a.text("", 15f, Paper.ink)
+    private val origin = a.text("", 13f, Paper.muted)
+    private val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
     init {
         orientation = VERTICAL
+        setWillNotDraw(false)
+        background = a.surface(Color.TRANSPARENT, 12)
+        setPadding(a.dp(24), a.dp(11), a.dp(6), a.dp(13))
+        minimumHeight = a.dp(64)
+        isFocusable = true
+        addView(date)
+        addView(name)
+        addView(note)
+        addView(origin)
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        val x = a.dp(6).toFloat()
+        val y = date.top + date.height * .5f
+        line.strokeWidth = a.dp(1).toFloat()
+        line.color = Paper.line
+        canvas.drawLine(x, 0f, x, height.toFloat(), line)
+        line.color = Paper.page
+        canvas.drawCircle(x, y, a.dp(6).toFloat(), line)
+        line.color = Paper.pine
+        canvas.drawCircle(x, y, a.dp(3).toFloat(), line)
     }
 
     fun bind(record: JSONObject): RecordTile {
-        date.text =
-            a.kindLabel(record.optString("kind")).uppercase(Locale.forLanguageTag("ru")) +
-                "  ·  " +
-                a.recordedDate(record)
-        name.text = record.optString("title")
-        val value = record.optString("value")
+        val kind = record.optString("kind")
+        val type =
+            if (kind == "task" && record.has("remindAt")) "Напоминание" else a.kindLabel(kind)
+        val title = record.optString("title")
+        date.text = a.recordedDate(record) + "  ·  " + type
         val nutrition = MealNutrition.read(record)
-        amount.text =
+        val amount =
             when {
-                nutrition != null -> nutrition.description()
-                value.isNotBlank() -> "$value ${record.optString("unit")}"
+                kind == "sleep" && record.optDouble("value").isFinite() ->
+                    Metric.SLEEP.readable(record.optDouble("value"))
+                record.optString("value").isNotBlank() ->
+                    "${record.optString("value")} ${record.optString("unit")}".trim()
                 else -> ""
             }
-        amount.textSize = if (nutrition == null) 20f else 16f
-        amount.visibility = if (amount.text.isBlank()) GONE else VISIBLE
-        note.text = a.visibleNote(record).take(180)
+        name.text =
+            when {
+                amount.isBlank() -> title
+                title == type -> amount
+                else -> "$title · $amount"
+            }
+        val words = a.visibleNote(record).trim()
+        note.text =
+            listOfNotNull(
+                    nutrition?.description(),
+                    words.takeIf { it != title && it.isNotEmpty() }?.take(160),
+                )
+                .joinToString("\n")
         note.visibility = if (note.text.isBlank()) GONE else VISIBLE
-        origin.text =
-            (nutrition?.let { it.portionDescription() + " · " + it.sourceText }
-                ?: record.optString("source", "Ручная запись")) +
-                if (record.has("state")) " · " + a.stateLabel(record.optString("state")) else ""
-        container.contentDescription = "Открыть ${name.text}"
-        container.setOnClickListener { a.detail(record) }
+        val source =
+            nutrition?.let { it.portionDescription() + " · " + it.sourceText }
+                ?: record
+                    .optString("source")
+                    .removeSuffix(" · срок не указан")
+                    .removeSuffix(" · срок не указан.")
+        val status = a.statusText(record)
+        origin.text = listOf(source, status).filter { it.isNotBlank() }.joinToString(" · ")
+        origin.visibility = if (origin.text.isBlank()) GONE else VISIBLE
+        contentDescription =
+            listOf("Открыть ${name.text}", date.text, note.text, origin.text)
+                .filter { it.isNotBlank() }
+                .joinToString(". ")
+        setOnClickListener { a.detail(record) }
         return this
     }
 }
@@ -77,6 +158,7 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
 
     fun populate(parent: LinearLayout) =
         with(a) {
+            val entries = column()
             val search = row()
             val box =
                 EditText(a).apply {
@@ -87,10 +169,10 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
                     isSingleLine = true
                     hint = "Поиск по записям"
                     contentDescription = hint
-                    background = bg(Color.WHITE, 16)
+                    background = bg(Paper.sand, 16)
                     textSize = 16f
-                    setTextColor(Color.rgb(30, 58, 54))
-                    setHintTextColor(Color.rgb(79, 104, 94))
+                    setTextColor(Paper.ink)
+                    setHintTextColor(Paper.muted)
                     setPadding(dp(14), dp(6), dp(14), dp(6))
                     minHeight = dp(48)
                 }
@@ -110,7 +192,7 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
                 clear,
                 LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) },
             )
-            parent.addView(
+            entries.addView(
                 search,
                 LinearLayout.LayoutParams(-1, -2).apply {
                     topMargin = dp(6)
@@ -121,7 +203,7 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
                 text("Ничего не найдено. Попробуйте другое слово.", 16f).apply {
                     visibility = View.GONE
                 }
-            parent.addView(empty)
+            entries.addView(empty)
             val list =
                 ListView(a).apply {
                     divider = null
@@ -141,6 +223,7 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
             val queryKeys =
                 all.map { it.optString("kind") }.distinct().associateWith { kindLabel(it) }
             box.doAfterTextChanged { text ->
+                timelinePosition.query = text.toString()
                 val query = text.toString().trim()
                 clear.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
                 shown =
@@ -157,6 +240,48 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
                 notifyDataSetChanged()
                 list.setSelection(0)
             }
-            parent.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+            if (timelinePosition.query.isNotEmpty()) box.setText(timelinePosition.query)
+            timelinePosition.bind(list, shown)
+            entries.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+            val context =
+                column().apply {
+                    addView(eyebrow("Быстрый поиск"))
+                    for (label in listOf("Сон", "Еда", "Встреча", "Документ", "Следующий шаг")) {
+                        addView(
+                            action(label) {
+                                box.setText(label)
+                                box.setSelection(label.length)
+                                box.clearFocus()
+                                box.windowInsetsController?.hide(
+                                    android.view.WindowInsets.Type.ime()
+                                )
+                            }
+                        )
+                    }
+                    rule(this)
+                    addView(action("Мои анализы", R.drawable.ic_paper) { labs.show() })
+                    addView(action("Динамика", R.drawable.ic_pulse) { Insights.show(a, 7) })
+                }
+            val secondary = ScrollView(a).apply { addView(context) }
+            val panes =
+                object : LinearLayout(a) {
+                    init {
+                        orientation = HORIZONTAL
+                        addView(entries, LayoutParams(0, -1, 1.65f))
+                        addView(secondary, LayoutParams(0, -1, 1f).apply { leftMargin = dp(30) })
+                    }
+
+                    override fun onMeasure(width: Int, height: Int) {
+                        secondary.visibility =
+                            if (
+                                MeasureSpec.getSize(width) >= dp(618) &&
+                                    resources.configuration.fontScale <= 1.35f
+                            )
+                                VISIBLE
+                            else GONE
+                        super.onMeasure(width, height)
+                    }
+                }
+            parent.addView(panes, LinearLayout.LayoutParams(-1, 0, 1f))
         }
 }

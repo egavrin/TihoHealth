@@ -9,17 +9,12 @@ import android.widget.*
 import java.time.LocalDate
 import org.json.JSONObject
 
-/** One position per calendar day. A coloured dot denotes an observed zero. */
+/** One position per calendar day. A dot is a gap. A short green line is an observed zero. */
 internal class DayPlot(private val a: MainActivity, private val series: Series) : View(a) {
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
     private val points = (0 until series.days).map { series.start.plusDays(it.toLong()) }
-    private val color =
-        when (series.metric) {
-            Metric.STEPS -> Color.rgb(169, 103, 53)
-            Metric.STRESS -> Color.rgb(138, 91, 99)
-            else -> Color.rgb(32, 105, 89)
-        }
+    private val color = Paper.pine
 
     init {
         contentDescription =
@@ -28,7 +23,7 @@ internal class DayPlot(private val a: MainActivity, private val series: Series) 
                 points.joinToString("; ") { date ->
                     a.dateLabel(date.toString()) +
                         " · " +
-                        (series.current[date]?.let { series.metric.withUnit(it.value) }
+                        (series.current[date]?.let { series.metric.readable(it.value) }
                             ?: "нет данных")
                 }
     }
@@ -47,12 +42,22 @@ internal class DayPlot(private val a: MainActivity, private val series: Series) 
         for ((i, date) in points.withIndex()) {
             val x = (i + .5f) * widthOfDay
             val point = series.current[date]
-            pen.color = Color.rgb(224, 231, 223)
-            canvas.drawRoundRect(x - half, 2 * density, x + half, bottom, half, half, pen)
-            if (point == null) continue
+            if (point == null) {
+                pen.color = Paper.muted
+                canvas.drawCircle(x, bottom - 2 * density, minOf(2.2f * density, half), pen)
+                continue
+            }
             pen.color = color
             if (point.value == 0.0)
-                canvas.drawCircle(x, bottom - 2 * density, minOf(2.5f * density, half), pen)
+                canvas.drawRoundRect(
+                    x - half,
+                    bottom - 3 * density,
+                    x + half,
+                    bottom,
+                    density,
+                    density,
+                    pen,
+                )
             else {
                 val amount = (point.value / scale * usable).toFloat().coerceAtLeast(2 * density)
                 canvas.drawRoundRect(x - half, bottom - amount, x + half, bottom, half, half, pen)
@@ -62,9 +67,9 @@ internal class DayPlot(private val a: MainActivity, private val series: Series) 
 }
 
 object Insights {
-    private val muted = Color.rgb(78, 103, 93)
-    private val teal = Color.rgb(28, 102, 88)
-    private val pale = Color.rgb(242, 246, 238)
+    private val muted = Paper.muted
+    private val teal = Paper.pine
+    private val pale = Paper.faint
 
     fun summary(rows: List<JSONObject>, days: Int) = DaySeries(rows, days).summary()
 
@@ -76,35 +81,56 @@ object Insights {
     ) =
         with(a) {
             val panel = column().apply { setPadding(dp(18), dp(6), dp(18), dp(12)) }
+            val sources = store.records().associateBy { it.getString("id") }
+            val dialog =
+                AlertDialog.Builder(a)
+                    .setTitle(caption)
+                    .setView(ScrollView(a).apply { addView(panel) })
+                    .setNegativeButton("Закрыть", null)
+                    .create()
             panel.addView(
                 text(
-                    "Дни с отметками · ${days.size}. Источник указан под каждым значением.",
-                    13f,
+                    "Дни с отметками · ${days.size}. Нажмите на значение, чтобы проверить запись.",
+                    14f,
                     muted,
                 )
             )
             for (day in days.sortedDescending()) {
-                val lines =
-                    series.mapNotNull { item ->
-                        val reading = item.current[day] ?: return@mapNotNull null
-                        item.metric.title +
-                            " · " +
-                            item.metric.withUnit(reading.value) +
-                            "\n" +
-                            reading.source
+                val date = dateLabel(day.toString())
+                rule(panel, 10, 4)
+                panel.addView(eyebrow(date))
+                for (item in series) {
+                    val reading = item.current[day] ?: continue
+                    if (reading.ids.size > 1)
+                        panel.addView(
+                            text(
+                                "${item.metric.title} · среднее ${item.metric.readable(reading.value)}",
+                                15f,
+                                muted,
+                                true,
+                            )
+                        )
+                    for (id in reading.ids) {
+                        val record = sources[id] ?: continue
+                        val value = item.metric.readable(record.getDouble("value"))
+                        val label =
+                            "${item.metric.title} · $value\n" +
+                                record.optString("source").ifBlank { "Ручная запись" }
+                        panel.addView(
+                            action(label) {
+                                    dialog.dismiss()
+                                    a.detail(record)
+                                }
+                                .apply {
+                                    contentDescription = "Открыть запись за $date. $label"
+                                    textSize = 16f
+                                    setTextColor(Paper.ink)
+                                }
+                        )
                     }
-                panel.addView(
-                    text(dateLabel(day.toString()), 15f, teal, true).apply {
-                        setPadding(0, dp(14), 0, dp(3))
-                    }
-                )
-                panel.addView(text(lines.joinToString("\n"), 15f))
+                }
             }
-            AlertDialog.Builder(a)
-                .setTitle(caption)
-                .setView(ScrollView(a).apply { addView(panel) })
-                .setNegativeButton("Закрыть", null)
-                .show()
+            dialog.show()
         }
 
     internal fun openMetric(a: MainActivity, series: Series) {
@@ -119,7 +145,7 @@ object Insights {
                 background = bg(pale, 16)
                 val title = if (small) s.metric.title else s.metric.title + "  ›"
                 addView(text(title, 14f, teal, true))
-                addView(text(s.metric.withUnit(s.average()), if (small) 18f else 22f, bold = true))
+                addView(text(s.metric.readable(s.average()), if (small) 18f else 22f, bold = true))
                 addView(DayPlot(a, s), LinearLayout.LayoutParams(-1, dp(if (small) 38 else 55)))
                 addView(text("${s.current.size} из ${s.days} дн.", 12f, muted))
                 addView(text(s.caption(), 12f, muted))
@@ -191,9 +217,9 @@ object Insights {
                 .show()
         }
 
-    fun show(a: MainActivity, days: Int = 30): Unit =
+    fun show(a: MainActivity, days: Int = 30, visibleOnly: Boolean = false): Unit =
         with(a) {
-            val rows = store.records()
+            val rows = store.records().filter { !visibleOnly || enabled(domain(it)) }
             val data = DaySeries(rows, days)
             val today = data.today
             val c = column().apply { setPadding(dp(18), dp(4), dp(18), dp(16)) }
@@ -207,7 +233,7 @@ object Insights {
             for (n in listOf(7, 30, 90)) period.addView(
                 button("$n дн.", days == n) {
                     dialog.dismiss()
-                    show(a, n)
+                    show(a, n, visibleOnly)
                 },
                 LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) },
             )
@@ -241,7 +267,7 @@ object Insights {
                 c.addView(text("Дней с занятиями · ${activity.size}", 16f, bold = true))
             c.addView(
                 text(
-                    "Нажмите на показатель, чтобы увидеть даты и источники. На графике слева направо идут дни периода. Серый столбик без цвета означает пропуск, цветная точка — ноль.",
+                    "Нажмите на показатель, чтобы увидеть даты и источники. На графике слева направо идут дни периода. Точка означает пропуск, короткая зелёная черта означает ноль.",
                     13f,
                     muted,
                 )
@@ -254,39 +280,41 @@ object Insights {
                 )
             )
 
-            c.addView(text("Как вы сейчас?", 19f, bold = true))
-            for (kind in listOf("energy", "stress")) {
-                c.addView(text(kindLabel(kind) + " · от 1 до 5", 14f))
-                val r = row()
-                val last =
-                    rows.lastOrNull {
-                        it.optString("kind") == kind && it.optString("date") == today.toString()
-                    }
-                for (n in 1..5) r.addView(
-                    button(n.toString(), last?.optInt("value") == n) {
-                            store.put(
-                                (last ?: JSONObject())
-                                    .put("kind", kind)
-                                    .put("title", kindLabel(kind))
-                                    .put("value", n)
-                                    .put("unit", "/ 5")
-                                    .put("source", "Самооценка")
-                            )
-                            dialog.dismiss()
-                            refresh()
-                            show(a, days)
+            if (!visibleOnly || enabled("mind")) {
+                c.addView(text("Как вы сейчас?", 19f, bold = true))
+                for (kind in listOf("energy", "stress")) {
+                    c.addView(text(kindLabel(kind) + " · от 1 до 5", 14f))
+                    val r = row()
+                    val last =
+                        rows.lastOrNull {
+                            it.optString("kind") == kind && it.optString("date") == today.toString()
                         }
-                        .apply { contentDescription = "${kindLabel(kind)} $n из 5" },
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) },
-                )
-                c.addView(r)
-            }
-            c.addView(
-                button("Сделать паузу") {
-                    dialog.dismiss()
-                    timer()
+                    for (n in 1..5) r.addView(
+                        button(n.toString(), last?.optInt("value") == n) {
+                                store.put(
+                                    (last ?: JSONObject())
+                                        .put("kind", kind)
+                                        .put("title", kindLabel(kind))
+                                        .put("value", n)
+                                        .put("unit", "/ 5")
+                                        .put("source", "Самооценка")
+                                )
+                                dialog.dismiss()
+                                refresh()
+                                show(a, days, visibleOnly)
+                            }
+                            .apply { contentDescription = "${kindLabel(kind)} $n из 5" },
+                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) },
+                    )
+                    c.addView(r)
                 }
-            )
+                c.addView(
+                    button("Сделать паузу") {
+                        dialog.dismiss()
+                        timer()
+                    }
+                )
+            }
             dialog.show()
             Unit
         }
