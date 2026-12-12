@@ -624,8 +624,17 @@ class MainActivity : ComponentActivity() {
         val now = LocalDate.now()
         val records = store.records().filter { enabled(domain(it)) }
         val imprint = row()
-        val brand = heading(getString(R.string.app_name), 23f)
-        imprint.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        // Fit only the wordmark. Leave the shortcut targets and all reading text at their own scale.
+        val brand = heading(getString(R.string.app_name), 23f).apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            maxLines = 1
+            setPadding(0, 0, 0, 0)
+            setAutoSizeTextTypeUniformWithPresetSizes(
+                intArrayOf(16, 18, 19, 20, 21, 22, 23),
+                android.util.TypedValue.COMPLEX_UNIT_SP,
+            )
+        }
+        imprint.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
         if (welcoming) {
             if (resources.configuration.fontScale <= 1.32f) {
                 imprint.addView(languageRow(compact = true), LinearLayout.LayoutParams(-2, -2))
