@@ -274,6 +274,26 @@ class Emulator:
 
         try:
             self.launch()
+            if extended:
+                resize(320, 720)
+                self.screenshot("welcome-compact", ("Start without AI", "Начать без ИИ"))
+
+                def visible_height(label):
+                    bounds = self.find(label).get("bounds")
+                    _, top, _, bottom = map(int, re.findall(r"\d+", bounds))
+                    height = round((bottom - top) * 160 / density)
+                    self.log(f"Visible height {label!r} at 320 dp: {height} dp")
+                    return height
+
+                # Standard text. Exercise enlarged type separately, where scrolling is expected.
+                font = self.shell("settings", "get", "system", "font_scale")
+                if font == "null" or float(font) <= 1:
+                    brand = visible_height(("Tiho", "Тихо"))
+                    offline = visible_height(("Start without AI", "Начать без ИИ"))
+                    connect = visible_height(("Connect AI", "Подключить ИИ"))
+                    require(brand <= 48 and min(offline, connect) >= 48,
+                            "Keep the brand on one line and both setup choices clear of the dock")
+                    self.log("PASS 320 dp welcome has a single-line name and two full targets")
             resize(380, 820)
             self.find(("Start without AI", "Начать без ИИ"))
             self.tap(("Start without AI", "Начать без ИИ"))
