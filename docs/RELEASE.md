@@ -45,3 +45,29 @@ Separate short list items with blank lines. Check their rendering in the previou
 where possible. Test the v0.2.0 and v0.3.0 bodies in narrow and expanded
 windows. Scroll to the end and verify links, checksums, installed version
 and the fixed close/download controls. The notes do not select the APK.
+
+## Stable updates in 0.11
+
+**Settings → Check for updates** displays the latest notes. A manual download continues into the Android installer once verified. Close the sheet, deny permission or cancel installation to keep the verified file for later. If Android evicts the cache, download again.
+
+**Download automatically** schedules a check about every 12 hours when connected. Android controls timing. Wi-Fi only is the default for automatic downloads. The metadata check sends no journal, key or account. A manual download may use the current connection. Cancelling a transfer skips that release until a manual request.
+
+**Install automatically** separately requires install-source permission. It waits for Tiho to leave the foreground without an open form, text, recording, meal, visit draft or file transfer. The worker never launches a prompt. If Android requires confirmation, return to Settings and tap Install. Device policy may prevent installation or show other system UI. Both options start off.
+
+Only stable three-part versions at the fixed GitHub endpoint qualify. Require the official asset name and HTTPS path, allowed GitHub redirect hosts, bounded transfer, exact size, published digest when present, application ID, signer set, matching version name and higher version code. Recheck bytes before committing the [installer session](https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams#setRequireUserAction(int)). Handle [pending system actions](https://developer.android.com/reference/android/content/pm/PackageInstaller#STATUS_PENDING_USER_ACTION).
+
+### Rehearse without publishing
+
+Use a disposable SDK emulator with Android tools on PATH. The helper copies current sources into a temporary project, substitutes a file transport for HTTPS only there and builds versions 612 and 613 with a separate ID and debug signature. It refuses to replace an existing app. Package checks, workers and Android installer run unchanged. Replace the serial with the chosen emulator.
+
+```powershell
+python qa/update_fixture.py build
+python qa/update_fixture.py install --serial emulator-5594
+python qa/update_fixture.py slow --serial emulator-5594
+python qa/update_fixture.py inspect --serial emulator-5594
+```
+
+1. Launch the fixture, send a fictional note and inspect the record hash. Open Updates. Compare the [old](screens/log/before-notes.png) and [new](screens/log/after-notes.png) lists. Cancel a download in progress. Expect code 612 and no staged APK.
+2. Stage `interrupted`, then `damage`, `wrong-package`, `signature`, `old`, `untrusted` and `prerelease` one by one instead of `slow`. Retry each time. Expect a [failure](screens/log/rejected.png), no installation and the original record hash.
+3. Stage `good`, enable downloads, allow the current network if needed and inspect the APK hash. Enable automatic installation separately. Grant Android permission on this disposable profile, leave [a voice draft](screens/log/update-hold.png) and go Home. Expect 612. Send the draft and close the form. Go Home again. Expect 613 or system confirmation. Reopen and check the note and audio.
+4. Repeat on a clean emulator or add `--second` to every command for another isolated package. Test manual download. Cancel once in Android and retry Install. Check [Android 16](screens/log/confirm-16.png) and [Android 17](screens/log/confirm-17.png). Evidence lives in `build/upgrade-fixture`. Perform the signed release upgrade separately.

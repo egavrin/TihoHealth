@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
             else if (!ok) toast(getString(R.string.ui_access_denied_you_can_still_enter))
         }
     internal val sources = SourceControls(this)
+    private val updater=Updater(this)
     internal fun sourcesChanged() {
         if (!isFinishing && !isDestroyed && !assistant.isOpen() && currentFocus !is EditText && !copying) render()
     }
@@ -232,6 +233,11 @@ class MainActivity : ComponentActivity() {
     private var renderedZone = ZoneId.systemDefault()
     private var renderedDay = LocalDate.now()
 
+    override fun onStart() {
+        super.onStart()
+        updater.enter()
+    }
+
     override fun onResume() {
         super.onResume()
         sources.resume()
@@ -246,6 +252,7 @@ class MainActivity : ComponentActivity() {
         visitNote.pause()
         playback?.dismiss()
         tts?.stop()
+        updater.leave()
         super.onStop()
     }
 
@@ -1588,6 +1595,7 @@ class MainActivity : ComponentActivity() {
                             Vault(this).clear()
                             prefs.edit().clear().commit()
                             SourceSync.schedule(this)
+                            UpdateJobs.clear(this)
                             render()
                             toast(getString(R.string.ui_local_data_deleted))
                         }
@@ -1603,7 +1611,7 @@ class MainActivity : ComponentActivity() {
             render()
         })
         local.addView(heading(getString(R.string.ui_tiho_1_s, BuildConfig.VERSION_NAME), 22f))
-        local.addView(action(getString(R.string.ui_check_for_updates)) { Updater(this).check() })
+        updater.settings(local)
         local.addView(
             text(
                 getString(R.string.ui_open_source_apache_2_0_nthis),
