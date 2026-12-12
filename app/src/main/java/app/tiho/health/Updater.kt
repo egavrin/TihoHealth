@@ -1,0 +1,196 @@
+package app.tiho.health
+
+import android.app.AlertDialog
+import android.content.*
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import android.widget.ProgressBar
+import androidx.core.content.FileProvider
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.*
+import org.json.JSONObject
+
+class Updater(private val activity: MainActivity) {
+    private val scope = CoroutineScope(Dispatchers.Main)
+
+    fun check() {
+        activity.runJob("Проверка GitHub Releases…") {
+            val release =
+                withContext(Dispatchers.IO) {
+                    val c =
+                        URL("https://api.github.com/repos/egavrin/TihoHealth/releases/latest")
+                            .openConnection() as HttpURLConnection
+                    c.connectTimeout = 20000
+                    c.readTimeout = 30000
+                    c.setRequestProperty("Accept", "application/vnd.github+json")
+                    try {
+                        check(c.responseCode == 200) { "Релиз пока недоступен. Повторите позже." }
+                        JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                    } finally {
+                        c.disconnect()
+                    }
+                }
+            val assets = release.getJSONArray("assets")
+            val apk =
+                (0 until assets.length())
+                    .map { assets.getJSONObject(it) }
+                    .firstOrNull { it.getString("name").endsWith(".apk") }
+                    ?: error("В релизе нет APK")
+            AlertDialog.Builder(activity)
+                .setTitle("Релиз ${release.optString("tag_name")}")
+                .setMessage(
+                    "Установлено: ${BuildConfig.VERSION_NAME}\n\n${release.optString("body").take(12000)}\n\nПеред установкой проверяются пакет, подпись и увеличение версии."
+                )
+                .setNegativeButton("Закрыть", null)
+                .setPositiveButton("Скачать APK") { _, _ ->
+                    download(apk.getString("browser_download_url"))
+                }
+                .show()
+        }
+    }
+
+    private fun download(url: String) {
+        val progress =
+            ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+            }
+        val dialog =
+            AlertDialog.Builder(activity)
+                .setTitle("Загрузка обновления")
+                .setView(progress)
+                .setCancelable(false)
+                .create()
+        dialog.show()
+        scope.launch {
+            try {
+                val file =
+                    withContext(Dispatchers.IO) {
+                        require(
+                            url.startsWith(
+                                "https://github.com/egavrin/TihoHealth/releases/download/"
+                            )
+                        ) {
+                            "Неожиданный источник обновления"
+                        }
+                        val dir = File(activity.cacheDir, "updates").apply { mkdirs() }
+                        val f = File(dir, "tiho.apk")
+                        val c = URL(url).openConnection() as HttpURLConnection
+                        c.connectTimeout = 20000
+                        c.readTimeout = 30000
+                        try {
+                            check(c.responseCode in 200..299) {
+                                "Загрузка не удалась: HTTP ${c.responseCode}"
+                            }
+                            val length = c.contentLengthLong
+                            var total = 0L
+                            c.inputStream.use { input ->
+                                f.outputStream().use { output ->
+                                    val buffer = ByteArray(65536)
+                                    while (true) {
+                                        val n = input.read(buffer)
+                                        if (n < 0) break
+                                        total += n
+                                        check(total < 150_000_000) {
+                                            "APK превышает допустимый размер"
+                                        }
+                                        output.write(buffer, 0, n)
+                                        if (length > 0)
+                                            withContext(Dispatchers.Main) {
+                                                progress.progress = (total * 100 / length).toInt()
+                                            }
+                                    }
+                                }
+                            }
+                            f
+                        } finally {
+                            c.disconnect()
+                        }
+                    }
+                verify(file)
+                dialog.dismiss()
+                install(file)
+            } catch (e: Exception) {
+                dialog.dismiss()
+                AlertDialog.Builder(activity)
+                    .setTitle("Обновление не установлено")
+                    .setMessage(e.message ?: "Ошибка загрузки")
+                    .setNegativeButton("Закрыть", null)
+                    .setPositiveButton("Повторить") { _, _ -> download(url) }
+                    .show()
+            }
+        }
+    }
+
+    private fun verify(file: File) {
+        val pm = activity.packageManager
+        val candidate =
+            pm.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+                ?: error("Повреждённый APK")
+        val installed =
+            pm.getPackageInfo(activity.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        check(candidate.packageName == activity.packageName) { "Другой пакет приложения" }
+        check(candidate.longVersionCode > installed.longVersionCode) {
+            "Установлена эта или более новая версия"
+        }
+        val installedSigners =
+            installed.signingInfo?.apkContentsSigners?.map { it.toByteArray().toList() }?.toSet()
+        val candidateSigners =
+            candidate.signingInfo?.apkContentsSigners?.map { it.toByteArray().toList() }?.toSet()
+        check(!installedSigners.isNullOrEmpty() && installedSigners == candidateSigners) {
+            "Подпись APK не совпадает с установленным приложением"
+        }
+    }
+
+    private fun install(file: File) {
+        if (!activity.packageManager.canRequestPackageInstalls()) {
+            AlertDialog.Builder(activity)
+                .setTitle("Разрешение на установку")
+                .setMessage(
+                    "Android требует разрешить установку из Тихо. После возврата нажмите «Установить» в следующем окне."
+                )
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Открыть настройки") { _, _ ->
+                    activity.startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:${activity.packageName}"),
+                        )
+                    )
+                    confirmInstall(file)
+                }
+                .show()
+        } else confirmInstall(file)
+    }
+
+    private fun confirmInstall(file: File) {
+        AlertDialog.Builder(activity)
+            .setTitle("APK проверен")
+            .setMessage(
+                "Пакет и подпись совпадают, версия новее. Android запросит подтверждение установки. Записи и напоминания сохраняются."
+            )
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Установить") { _, _ ->
+                try {
+                    verify(file)
+                    activity.startActivity(
+                        Intent(Intent.ACTION_VIEW)
+                            .setDataAndType(
+                                FileProvider.getUriForFile(
+                                    activity,
+                                    "${activity.packageName}.files",
+                                    file,
+                                ),
+                                "application/vnd.android.package-archive",
+                            )
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    )
+                } catch (e: Exception) {
+                    activity.toast(e.message ?: "Установка недоступна")
+                }
+            }
+            .show()
+    }
+}

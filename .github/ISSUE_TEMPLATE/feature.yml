@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest a workflow or improvement
+body:
+  - type: markdown
+    attributes:
+      value: Never post real medical records, sensitive logs, keys or private screenshots.
+  - type: textarea
+    id: need
+    attributes:
+      label: What task is difficult today? Give a fictional example.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: What should change and how would you check it?
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: What data, permissions or services might this require?

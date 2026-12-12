@@ -1,0 +1,24 @@
+name: Bug report
+description: Report a reproducible problem with fictional data
+body:
+  - type: markdown
+    attributes:
+      value: Never post medical records, personal details, sensitive logs, keys or private screenshots. Use Security → Report a vulnerability for security problems.
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps from a clean install with synthetic inputs
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect and what happened?
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: App version, Android version and screen size
+    validations:
+      required: true

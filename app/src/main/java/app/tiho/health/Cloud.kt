@@ -1,0 +1,165 @@
+package app.tiho.health
+
+import android.content.Context
+import android.security.keystore.*
+import android.util.Base64
+import java.io.File
+import java.net.*
+import java.security.KeyStore
+import javax.crypto.*
+import javax.crypto.spec.GCMParameterSpec
+import org.json.*
+
+class Vault(val c: Context) {
+    private val alias = "tiho.byok"
+    private val prefs = c.getSharedPreferences("vault", Context.MODE_PRIVATE)
+
+    private fun key(): java.security.Key {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        return ks.getKey(alias, null)
+            ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+                .apply {
+                    init(
+                        KeyGenParameterSpec.Builder(
+                                alias,
+                                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                            )
+                            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                            .build()
+                    )
+                }
+                .generateKey()
+    }
+
+    fun read(): String? =
+        runCatching {
+                val raw = prefs.getString("value", null) ?: return null
+                val bytes = Base64.decode(raw, Base64.NO_WRAP)
+                Cipher.getInstance("AES/GCM/NoPadding")
+                    .apply {
+                        init(
+                            Cipher.DECRYPT_MODE,
+                            key(),
+                            GCMParameterSpec(128, bytes.copyOfRange(0, 12)),
+                        )
+                    }
+                    .doFinal(bytes.copyOfRange(12, bytes.size))
+                    .toString(Charsets.UTF_8)
+            }
+            .getOrNull()
+
+    fun save(value: String) {
+        val cipher =
+            Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        prefs
+            .edit()
+            .putString(
+                "value",
+                Base64.encodeToString(
+                    cipher.iv + cipher.doFinal(value.toByteArray()),
+                    Base64.NO_WRAP,
+                ),
+            )
+            .commit()
+    }
+
+    fun clear() {
+        prefs.edit().clear().commit()
+        KeyStore.getInstance("AndroidKeyStore").apply {
+            load(null)
+            deleteEntry(alias)
+        }
+    }
+}
+
+object Cloud {
+    private fun connection(path: String, key: String) =
+        (URL("https://api.openai.com/v1/$path").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20000
+            readTimeout = 90000
+            setRequestProperty("Authorization", "Bearer $key")
+        }
+
+    private fun result(c: HttpURLConnection): String {
+        try {
+            val status = c.responseCode
+            if (status !in 200..299)
+                throw IllegalStateException(
+                    "OpenAI: HTTP $status. Проверьте ключ, доступ и лимиты. Данные не изменены."
+                )
+            return c.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    fun verify(key: String) {
+        result(connection("models", key))
+    }
+
+    fun draft(key: String, text: String, photo: File?): String {
+        val content = JSONArray().put(JSONObject().put("type", "input_text").put("text", text))
+        photo?.let {
+            content.put(
+                JSONObject()
+                    .put("type", "input_image")
+                    .put(
+                        "image_url",
+                        "data:image/jpeg;base64," +
+                            Base64.encodeToString(it.readBytes(), Base64.NO_WRAP),
+                    )
+            )
+        }
+        val body =
+            JSONObject()
+                .put("model", "gpt-4.1-mini")
+                .put("store", false)
+                .put(
+                    "instructions",
+                    "Отвечай по-русски. Ты составляешь только черновик по приложенному источнику, не даёшь медицинских советов. Не выдумывай даты, сроки, дозы, назначения или диагнозы. Нечитаемое помечай 'неясно — уточнить'. Раздели наблюдения пользователя и слова врача. Если следующий шаг зависит от результата, напиши 'Ожидание результата; срок не указан'. Не выполняй действия. Кратко перечисли подтверждённые сведения и вопросы для уточнения.",
+                )
+                .put(
+                    "input",
+                    JSONArray().put(JSONObject().put("role", "user").put("content", content)),
+                )
+        val c =
+            connection("responses", key).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+        c.outputStream.use { it.write(body.toString().toByteArray()) }
+        val out = JSONObject(result(c)).getJSONArray("output")
+        val texts = mutableListOf<String>()
+        for (i in 0 until out.length()) {
+            val parts = out.getJSONObject(i).optJSONArray("content") ?: continue
+            for (j in 0 until parts.length()) if (
+                parts.getJSONObject(j).optString("type") == "output_text"
+            )
+                texts.add(parts.getJSONObject(j).getString("text"))
+        }
+        return texts.joinToString("\n").ifBlank { error("Пустой ответ. Попробуйте ещё раз.") }
+    }
+
+    fun transcribe(key: String, file: File): String {
+        val boundary = "Tiho${System.currentTimeMillis()}"
+        val c =
+            connection("audio/transcriptions", key).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            }
+        c.outputStream.use { out ->
+            fun write(s: String) {
+                out.write(s.toByteArray())
+            }
+            write(
+                "--$boundary\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nwhisper-1\r\n--$boundary\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\nru\r\n--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"note.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n"
+            )
+            file.inputStream().use { it.copyTo(out) }
+            write("\r\n--$boundary--\r\n")
+        }
+        return JSONObject(result(c)).getString("text")
+    }
+}

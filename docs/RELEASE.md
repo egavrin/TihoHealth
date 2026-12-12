@@ -1,0 +1,28 @@
+# Maintainer release checklist
+
+Human review is required. Never sign or publish from a contributor workflow.
+Keep one protected signing identity and an independently secured recovery copy.
+Loss of that identity prevents upgrading existing installations.
+
+1. Review the diff, merged manifest, dependencies, screenshots and docs.
+   Run the commands in CONTRIBUTING.md and complete docs/TESTING.md.
+2. Increment both version fields in app/build.gradle.kts. Build on a clean
+   checkout with JDK 17 and SDK 35 using `bash gradlew clean assembleRelease`.
+3. With Android Build Tools on PATH, run the following locally. Use an interactive
+   password prompt or a protected secret provider. Never put passwords on the
+   command line, in source, in an artifact or in CI logs.
+
+```sh
+apksigner sign --ks "$PRIVATE_KEYSTORE" --out Tiho.apk app/build/outputs/apk/release/app-release-unsigned.apk
+apksigner verify --verbose --print-certs Tiho.apk
+sha256sum Tiho.apk
+adb install -r Tiho.apk
+```
+
+4. Compare the signer to the previous release, verify a higher version code,
+   and check existing records, attachments and scheduled alarms. Test the
+   download and Android install confirmation on a disposable device.
+5. After explicit human approval create a version tag and a GitHub Release with
+   one signed APK, SHA-256 and concise changes and limitations. Verify a fresh
+   download. The updater uses GitHub's latest stable release endpoint.
+   Never push signing material, local paths, raw logs or private test data.
