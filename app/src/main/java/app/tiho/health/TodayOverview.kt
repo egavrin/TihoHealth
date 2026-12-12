@@ -171,26 +171,18 @@ internal class TodayOverview(private val a: MainActivity, private val records: L
                 addView(text("ЧТО ИЗМЕНИЛОСЬ", 11f, teal, true))
                 if (marked.isNotEmpty()) {
                     addView(text("Среднее за неделю · ${week.period()}", 14f, muted))
-                    val pair = row().apply { gravity = Gravity.TOP }
-                    val top =
-                        marked
-                            .sortedByDescending { it.enough }
-                            .take(
-                                if (
-                                    resources.configuration.fontScale > 1.25f ||
-                                        resources.configuration.screenWidthDp < 355
-                                )
-                                    1
-                                else 2
+                    val top = marked.sortedByDescending { it.enough }.take(2)
+                    val pair =
+                        if (top.size == 1) Insights.tile(a, top.first(), true)
+                        else
+                            AdaptiveColumns(
+                                a,
+                                Insights.tile(a, top[0], true),
+                                Insights.tile(a, top[1], true),
+                                minWidthDp = 274,
+                                maxScale = 1.25f,
+                                firstOnlyWhenCompact = true,
                             )
-                    top.forEachIndexed { i, s ->
-                        pair.addView(
-                            Insights.tile(a, s, true),
-                            LinearLayout.LayoutParams(0, -2, 1f).apply {
-                                if (i > 0) marginStart = dp(8)
-                            },
-                        )
-                    }
                     addView(
                         pair,
                         LinearLayout.LayoutParams(-1, -2).apply {

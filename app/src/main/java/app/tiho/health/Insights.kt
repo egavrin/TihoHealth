@@ -216,15 +216,17 @@ object Insights {
             c.addView(button("Личные закономерности  ›") { relations(a, data) })
             val series = data.populated()
             if (series.isEmpty()) c.addView(text(data.summary()))
-            val pairUp =
-                resources.configuration.screenWidthDp >= 420 &&
-                    resources.configuration.fontScale <= 1.20f
-            for (group in series.chunked(if (pairUp) 2 else 1)) {
-                val panels = row().apply { gravity = Gravity.TOP }
-                for ((i, s) in group.withIndex()) panels.addView(
-                    tile(a, s),
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) marginStart = dp(8) },
-                )
+            for (group in series.chunked(2)) {
+                val panels =
+                    if (group.size == 1) tile(a, group.first())
+                    else
+                        AdaptiveColumns(
+                            a,
+                            tile(a, group[0]),
+                            tile(a, group[1]),
+                            minWidthDp = 344,
+                            maxScale = 1.2f,
+                        )
                 c.addView(panels, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             }
             val activity =

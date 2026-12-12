@@ -463,7 +463,20 @@ class MainActivity : ComponentActivity() {
         setContentView(root)
         val top = row().apply { setPadding(dp(24), dp(12), dp(24), dp(4)) }
         top.addView(text("тихо", 28f, teal, true), LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(text("ЛИЧНОЕ ПРОСТРАНСТВО", 10f, muted, true))
+        if (page == 0 && enabled("food")) {
+            val meals =
+                button("Мои блюда") { meals() }
+                    .apply {
+                        val icon = getDrawable(R.drawable.meal_plate)?.mutate()
+                        icon?.setBounds(0, 0, dp(27), dp(27))
+                        setCompoundDrawablesRelative(icon, null, null, null)
+                        compoundDrawablePadding = dp(6)
+                        background = bg(Color.WHITE, 20)
+                        stateListAnimator = null
+                        setPadding(dp(9), dp(4), dp(13), dp(4))
+                    }
+            top.addView(meals, LinearLayout.LayoutParams(-2, -2))
+        } else top.addView(text("ЛИЧНОЕ ПРОСТРАНСТВО", 10f, muted, true))
         root.addView(top)
         body = column().apply { setPadding(dp(24), dp(8), dp(24), if (page == 1) 0 else dp(24)) }
         val pane =
@@ -585,19 +598,17 @@ class MainActivity : ComponentActivity() {
                 addView(ends)
             }
         }
-        val shortcuts = row().apply { setPadding(0, 0, 0, dp(10)) }
-        if (enabled("food"))
-            shortcuts.addView(
-                button("Мои блюда") { meals() },
-                LinearLayout.LayoutParams(0, dp(50), 1f).apply { rightMargin = dp(8) },
-            )
+        val links = row().apply { setPadding(0, 0, 0, dp(6)) }
         if (enabled("mind"))
-            shortcuts.addView(
+            links.addView(
                 button("Тихая пауза") { timer() },
-                LinearLayout.LayoutParams(0, dp(50), 1f),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) },
             )
-        body.addView(shortcuts)
-        body.addView(button("Динамика и закономерности") { Insights.show(this) })
+        links.addView(
+            button("Динамика и закономерности") { Insights.show(this) },
+            LinearLayout.LayoutParams(0, -2, 1.35f),
+        )
+        body.addView(links)
         if (showAdd) body.addView(button("+  Добавить запись", true) { chooseEntry() })
         body.addView(
             text("Наблюдения помогают помнить, но не объясняют причины самочувствия.", 11f, muted)
@@ -732,6 +743,7 @@ class MainActivity : ComponentActivity() {
                     }
             else null
         val clock = if (kind == "visit") VisitTimeEditor(this, form, existing) else null
+        val portion = if (kind == "meal") PortionEditor(this, form, existing) else null
         val note = input(form, "Личная заметка", existing?.optString("note").orEmpty(), true)
         val dialog =
             AlertDialog.Builder(this)
@@ -820,6 +832,14 @@ class MainActivity : ComponentActivity() {
                             toast("Напоминания разрешены")
                         }
                 }
+                if (portion != null) {
+                    try {
+                        portion.saveTo(r)
+                    } catch (e: IllegalArgumentException) {
+                        toast(e.message ?: "Проверьте значения")
+                        return@setOnClickListener
+                    }
+                }
                 if (clock != null) clock.apply(r, ::saveEntry) else saveEntry()
             }
         }
@@ -877,7 +897,16 @@ class MainActivity : ComponentActivity() {
                     content.addView(text("Текст на момент сохранения", 12f, muted))
                 }
         }
-        content.addView(text(visibleNote(r).ifBlank { "Без заметки" }, 17f))
+        MealNutrition.read(r)?.let { nutrition ->
+            card(content, pale) {
+                addView(text(nutrition.description(), 19f, teal, true))
+                addView(
+                    text(nutrition.portionDescription() + " · " + nutrition.sourceText, 13f, muted)
+                )
+            }
+        }
+        if (visibleNote(r).isNotBlank() || r.optString("kind") != "meal")
+            content.addView(text(visibleNote(r).ifBlank { "Без заметки" }, 17f))
         content.addView(text("Источник: ${r.optString("source","Ручная запись")}", 12f, muted))
         if (r.has("state")) content.addView(text(stateLabel(r.optString("state")), 14f, teal, true))
         r.optString("sourceId")
@@ -906,12 +935,18 @@ class MainActivity : ComponentActivity() {
                                 if (picture == null) toast("Фото недоступно")
                                 else
                                     AlertDialog.Builder(this)
-                                        .setTitle("Фото инструкции")
+                                        .setTitle(
+                                            if (r.optString("kind") == "meal") "Фото блюда"
+                                            else "Фото инструкции"
+                                        )
                                         .setView(
                                             ImageView(this).apply {
                                                 setImageBitmap(picture)
                                                 adjustViewBounds = true
-                                                contentDescription = "Прикреплённая инструкция"
+                                                contentDescription =
+                                                    if (r.optString("kind") == "meal")
+                                                        "Снимок блюда или этикетки"
+                                                    else "Прикреплённая инструкция"
                                             }
                                         )
                                         .setPositiveButton("Закрыть", null)
@@ -1012,7 +1047,14 @@ class MainActivity : ComponentActivity() {
                     render()
                 }
             )
-        if (r.optString("kind") == "meal")
+        if (MealNutrition.unreviewed(r) && r.optString("photo").isNotBlank()) {
+            content.addView(
+                button("Оценить это фото в OpenAI", true) {
+                    d.dismiss()
+                    assistant.analyzeSavedMeal(r)
+                }
+            )
+        } else if (r.optString("kind") == "meal")
             content.addView(
                 button("Повторить сегодня", true) {
                     repeatMeal(r)
@@ -1021,7 +1063,7 @@ class MainActivity : ComponentActivity() {
                 }
             )
         content.addView(
-            button("Изменить") {
+            button(if (r.optString("kind") == "meal") "Изменить порцию и состав" else "Изменить") {
                 d.dismiss()
                 editor(r.optString("kind"), r)
             }
@@ -1076,56 +1118,7 @@ class MainActivity : ComponentActivity() {
             }
             .minByOrNull(VisitTime::sortKey)
 
-    internal fun meals() {
-        val c = column().apply { setPadding(dp(20), dp(12), dp(20), dp(12)) }
-        val dialog =
-            AlertDialog.Builder(this)
-                .setTitle("Мои блюда")
-                .setView(ScrollView(this).apply { addView(c) })
-                .setNegativeButton("Закрыть", null)
-                .create()
-        c.addView(
-            button("+ Сохранить блюдо") {
-                dialog.dismiss()
-                editor("meal")
-            }
-        )
-        val meals =
-            store
-                .records()
-                .asReversed()
-                .filter { it.optString("kind") == "meal" }
-                .distinctBy { it.optString("title") }
-        c.addView(
-            button("Выбрать фото еды") {
-                dialog.dismiss()
-                assistant.gallery()
-            }
-        )
-        c.addView(
-            button("Код с упаковки") {
-                dialog.dismiss()
-                assistant.scan()
-            }
-        )
-        c.addView(
-            button("Описать блюдо или продолжить") {
-                dialog.dismiss()
-                assistant.open(true)
-            }
-        )
-        if (meals.isNotEmpty()) c.addView(text("Добавить на сегодня", 15f, muted))
-        meals.forEach { r ->
-            c.addView(
-                button("＋  " + r.optString("title")) {
-                    dialog.dismiss()
-                    repeatMeal(r)
-                    render()
-                }
-            )
-        }
-        dialog.show()
-    }
+    internal fun meals() = MealDiary(this).show()
 
     internal fun timer() = QuietPractice(this).show()
 

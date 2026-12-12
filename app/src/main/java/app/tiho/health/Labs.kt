@@ -138,10 +138,9 @@ class Labs(private val a: MainActivity) {
                 .setNegativeButton("Закрыть", null)
                 .show()
                 .also {
-                    it.window?.setLayout(
-                        -1,
-                        (a.resources.displayMetrics.heightPixels * .82).toInt(),
-                    )
+                    // Follow the current window through folds instead of keeping its old pixel
+                    // height.
+                    it.window?.setLayout(-1, -1)
                 }
     }
 

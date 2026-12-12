@@ -61,7 +61,13 @@ internal class Conversation(private val a: MainActivity, private val prefs: Shar
                 ?.let { records ->
                     (0 until minOf(records.length(), 10))
                         .mapNotNull {
-                            records.optJSONObject(it)?.optString("note")?.takeIf(String::isNotBlank)
+                            val record = records.optJSONObject(it) ?: return@mapNotNull null
+                            listOfNotNull(
+                                    record.optString("note").takeIf(String::isNotBlank),
+                                    MealNutrition.read(record, true)?.description(),
+                                )
+                                .joinToString(" · ")
+                                .takeIf(String::isNotBlank)
                         }
                         .joinToString("\n")
                 }

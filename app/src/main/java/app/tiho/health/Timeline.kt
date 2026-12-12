@@ -38,12 +38,20 @@ internal class RecordTile(private val a: MainActivity) : LinearLayout(a) {
                 a.recordedDate(record)
         name.text = record.optString("title")
         val value = record.optString("value")
-        amount.text = if (value.isNotBlank()) "$value ${record.optString("unit")}" else ""
-        amount.visibility = if (value.isBlank()) GONE else VISIBLE
+        val nutrition = MealNutrition.read(record)
+        amount.text =
+            when {
+                nutrition != null -> nutrition.description()
+                value.isNotBlank() -> "$value ${record.optString("unit")}"
+                else -> ""
+            }
+        amount.textSize = if (nutrition == null) 20f else 16f
+        amount.visibility = if (amount.text.isBlank()) GONE else VISIBLE
         note.text = a.visibleNote(record).take(180)
         note.visibility = if (note.text.isBlank()) GONE else VISIBLE
         origin.text =
-            record.optString("source", "Ручная запись") +
+            (nutrition?.let { it.portionDescription() + " · " + it.sourceText }
+                ?: record.optString("source", "Ручная запись")) +
                 if (record.has("state")) " · " + a.stateLabel(record.optString("state")) else ""
         container.contentDescription = "Открыть ${name.text}"
         container.setOnClickListener { a.detail(record) }

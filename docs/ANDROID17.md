@@ -1,3 +1,11 @@
+# Android 16 and 17 verification · 0.9.0
+
+Upgrade from signed 0.8.0 with a text-only meal, a visit alarm, an attachment and a waiting task. Check IDs, dates, attachment digests and the alarm after installation. Offline, enter 180–220 kcal, 12.5 g protein, 0 g fat and no carbohydrate value. Correct a reversed range. Choose half, then repeat the meal. Expect 180–220 kcal, 12.5 g protein, 0 g fat and unknown carbohydrate in total. Move one entry to yesterday and confirm both days. Edit, clear and delete a repeated meal without modifying its original.
+
+With a fictional label listing 110 kcal and 4 / 3 / 17 g per 100 g, check a 200 g portion and a half portion. The unapproved photo must stay out of the totals. Reopen the draft, save and verify a single record with unchanged photo bytes. Repeat an attached QR offline. Test voice, text with partial nutrition, no key, explicit transmission only and ZIP contents. Check the day total in [Meals](ASSISTANT.md#еда).
+
+Test narrowing an unfolded window with a partially filled editor. Check both directions on an open meal list, results list and chart. Width-dependent views measure their own available space. The activity handles orientation, screen size, smallest width and screen layout in place. Density, theme, language changes and process death are separate lifecycle cases. See [Android configuration changes](https://developer.android.com/guide/topics/resources/runtime-changes).
+
 # Android 16 and 17 verification · 0.8.0
 
 Start from a signed 0.7.0 with fictional calendar entries. Include one timed visit on the 14th, a date-only manual record, declined and cancelled events, hidden and out-of-range sources and a series. Move the first visit to the 16th in the same provider. Verify a single refresh keeps the same local ID, updates its time and replaces its alarm. Run the search again. Confirm no unrelated events, locations or descriptions in the ZIP. Preserve local corrections, individual deletions, completed visits and links. Check a missing event without inferring its cancellation.
