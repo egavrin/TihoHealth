@@ -67,7 +67,7 @@ internal class SourceControls(private val a: MainActivity) {
                 "ready" ->
                     if (type == health)
                         (if (n == 0) words("За 7 дней нет данных", "No data in 7 days")
-                        else words("За 7 дней · записей $n", "7 days · $n records")) + stamp
+                        else resources.getQuantityString(R.plurals.health_rows, n, n)) + stamp
                     else
                         (if (n == 0) words("Нет визитов в календаре", "No matching visits")
                         else words("Визитов · $n", "Visits · $n")) + stamp

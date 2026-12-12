@@ -127,6 +127,13 @@ class Emulator:
         self.tap(("Send", "Отправить"))
         self.find(("No match in the text", "В прочитанной части совпадения нет"), contains=True)
         self.log("PASS a cover is skipped and an ambiguous question returns no arbitrary passage")
+        self.tap("File options")
+        self.find("1 linked entry. Original stored on this device.")
+        self.tap("Delete original")
+        self.find("Delete the original and 1 linked entry from this device?")
+        self.tap("Cancel")
+        self.find("Ask another question")
+        self.log("PASS cancelling removal of the one linked entry keeps the file and conversation")
 
     def guide(self):
         name = self.pick_sample("harbor", ("Review ready", "Разбор готов"))

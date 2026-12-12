@@ -116,7 +116,7 @@ class Labs(private val a: MainActivity) {
         val file = File(sources, r.optString("photo"))
         val linked = a.store.records().filter { it.optString("sourceId") == r.optString("id") }
         val panel = a.column().apply { setPadding(a.dp(20), 0, a.dp(20), a.dp(8)) }
-        panel.addView(a.text(a.getString(R.string.ui_1_s_linked_entries_original_stored, linked.size), 14f))
+        panel.addView(a.text(a.resources.getQuantityString(R.plurals.document_links, linked.size, linked.size), 14f))
         lateinit var dialog: AlertDialog
         fun option(title: String, action: () -> Unit) {
             panel.addView(
@@ -319,7 +319,7 @@ class Labs(private val a: MainActivity) {
             .setTitle(a.getString(R.string.ui_delete_entry_2))
             .setMessage(
                 if (linked.isEmpty()) a.getString(R.string.ui_the_entry_will_be_removed_from)
-                else a.getString(R.string.ui_delete_the_original_and_1_s, linked.size)
+                else a.resources.getQuantityString(R.plurals.delete_document_links, linked.size, linked.size)
             )
             .setPositiveButton(a.getString(R.string.ui_delete)) { _, _ ->
                 a.store.removeGroup((linked + r).mapTo(mutableSetOf()) { it.getString("id") })

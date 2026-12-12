@@ -1,0 +1,32 @@
+<resources>
+    <plurals name="document_links">
+        <item quantity="one">%1$d связанная запись. Оригинал на телефоне.</item>
+        <item quantity="few">%1$d связанные записи. Оригинал на телефоне.</item>
+        <item quantity="many">%1$d связанных записей. Оригинал на телефоне.</item>
+        <item quantity="other">%1$d связанных записей. Оригинал на телефоне.</item>
+    </plurals>
+    <plurals name="delete_document_links">
+        <item quantity="one">Удалить оригинал и %1$d связанную запись с телефона?</item>
+        <item quantity="few">Удалить оригинал и %1$d связанные записи с телефона?</item>
+        <item quantity="many">Удалить оригинал и %1$d связанных записей с телефона?</item>
+        <item quantity="other">Удалить оригинал и %1$d связанных записей с телефона?</item>
+    </plurals>
+    <plurals name="remove_imported_visits">
+        <item quantity="one">Убрать из «Тихо» %1$d визит без правок? Записи в календаре, ручные записи и изменённые визиты останутся.</item>
+        <item quantity="few">Убрать из «Тихо» %1$d визита без правок? Записи в календаре, ручные записи и изменённые визиты останутся.</item>
+        <item quantity="many">Убрать из «Тихо» %1$d визитов без правок? Записи в календаре, ручные записи и изменённые визиты останутся.</item>
+        <item quantity="other">Убрать из «Тихо» %1$d визитов без правок? Записи в календаре, ручные записи и изменённые визиты останутся.</item>
+    </plurals>
+    <plurals name="pages_read">
+        <item quantity="one">Прочитано %1$d из %2$d стр.</item>
+        <item quantity="few">Прочитано %1$d из %2$d стр.</item>
+        <item quantity="many">Прочитано %1$d из %2$d стр.</item>
+        <item quantity="other">Прочитано %1$d из %2$d стр.</item>
+    </plurals>
+    <plurals name="health_rows">
+        <item quantity="one">За 7 дней · %1$d запись</item>
+        <item quantity="few">За 7 дней · %1$d записи</item>
+        <item quantity="many">За 7 дней · %1$d записей</item>
+        <item quantity="other">За 7 дней · %1$d записей</item>
+    </plurals>
+</resources>

@@ -116,15 +116,14 @@ internal class DocumentPanel(private val a: MainActivity, private val source: JS
                 val medium =
                     if (source.optString("mime") == "application/pdf") "PDF"
                     else words("Фото", "Photo")
-                val read =
-                    if (pages == null) ""
-                    else
-                        words(
-                            " · прочитано $count из $pageCount стр.",
-                            " · read $count of $pageCount pages",
-                        )
-                val origin = if (pages?.scanned.isNullOrEmpty()) "" else " · OpenAI"
-                info.text = "$medium · " + dateLabel(source.optString("date")) + read + origin
+                info.text = buildList {
+                    add(medium)
+                    add(dateLabel(source.optString("date")))
+                    if (pages != null) {
+                        add(resources.getQuantityString(R.plurals.pages_read, pageCount, count, pageCount))
+                        if (pages.scanned.isNotEmpty()) add("OpenAI")
+                    }
+                }.joinToString(" · ")
                 content.removeAllViews()
                 context.removeAllViews()
                 preview.removeAllViews()

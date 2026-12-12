@@ -26,6 +26,9 @@ internal class MessageBar(
 ) : LinearLayout(a) {
     private val desk = a.assistant
     private val actions = a.row()
+    private val attachLayout = LayoutParams(a.dp(48), a.dp(48))
+    private val inlineEditor = LayoutParams(0, -2, 1f)
+    private val stackedEditor = LayoutParams(-1, -2)
     private val attach =
         a.iconAction(a.getString(R.string.attach), R.drawable.ic_attach) { desk.attachDocument() }
     private val voice =
@@ -94,8 +97,8 @@ internal class MessageBar(
         gravity = Gravity.CENTER_VERTICAL
         setPadding(a.dp(4), a.dp(4), a.dp(4), a.dp(4))
         background = a.surface(Color.WHITE, 27, Paper.line)
-        addView(attach, LayoutParams(a.dp(48), a.dp(48)))
-        addView(editor, LayoutParams(0, -2, 1f))
+        addView(attach, attachLayout)
+        addView(editor, inlineEditor)
         actions.addView(voice, LayoutParams(a.dp(48), a.dp(48)))
         actions.addView(send, LayoutParams(a.dp(48), a.dp(48)))
         addView(actions, LayoutParams(-2, -2))
@@ -197,13 +200,13 @@ internal class MessageBar(
             removeView(attach)
             actions.removeView(attach)
             if (large) {
-                actions.addView(attach, 0, LayoutParams(a.dp(48), a.dp(48)))
-                editor.layoutParams = LayoutParams(-1, -2)
+                actions.addView(attach, 0, attachLayout)
+                editor.layoutParams = stackedEditor
                 editor.setPadding(a.dp(12), a.dp(5), a.dp(12), a.dp(3))
                 editor.maxLines = 2
             } else {
-                addView(attach, 0, LayoutParams(a.dp(48), a.dp(48)))
-                editor.layoutParams = LayoutParams(0, -2, 1f)
+                addView(attach, 0, attachLayout)
+                editor.layoutParams = inlineEditor
                 editor.setPadding(a.dp(5), a.dp(8), a.dp(5), a.dp(8))
                 editor.maxLines = if (inConversation) 5 else 3
             }

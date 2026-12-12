@@ -11,7 +11,6 @@
     <string name="ui_1_s_from_1_to_5">"%1$s от 1 до 5"</string>
     <string name="ui_1_s_just_one_reading_so">"%1$s · пока одна отметка. По ней нельзя судить о неделе."</string>
     <string name="ui_1_s_kcal">" · %1$s ккал"</string>
-    <string name="ui_1_s_linked_entries_original_stored">"Связанных записей · %1$d. Оригинал на телефоне."</string>
     <string name="ui_1_s_logged_no_estimates_yet">"Записей · %1$d. Без подсчёта"</string>
     <string name="ui_1_s_min">"%1$d мин"</string>
     <string name="ui_1_s_n_n_2_s">"%1$s\n\n%2$s\n\nВ OpenAI отправятся только эти строки, без бланка и других записей."</string>
@@ -200,7 +199,6 @@
     <string name="ui_delete_everything_on_this_device">"Удалить всё с устройства?"</string>
     <string name="ui_delete_original">"Удалить оригинал"</string>
     <string name="ui_delete_reading">"Удалить показатель"</string>
-    <string name="ui_delete_the_original_and_1_s">"Удалить оригинал и связанные записи (%1$d) с устройства?"</string>
     <string name="ui_delete_this_entry_linked_tasks_will">"Удалить запись? Связанные задачи сохранятся с пометкой об удалённом источнике."</string>
     <string name="ui_describe_a_meal">"Написать, что было на столе"</string>
     <string name="ui_describe_the_meal_in_the_photo">"Разбери блюдо по снимку."</string>
@@ -578,7 +576,6 @@
     <string name="ui_reminder_from_conversation">"Напоминание из диалога"</string>
     <string name="ui_reminders_enabled">"Напоминания разрешены"</string>
     <string name="ui_remove">"Убрать"</string>
-    <string name="ui_remove_1_s_unedited_calendar_appointments">"Удалим %1$d неизменённых встреч, ранее импортированных из календаря, только из Тихо. Ручные и отредактированные встречи, а также события в календаре останутся."</string>
     <string name="ui_remove_anything_you_do_not_need">"Можно убрать лишнее или добавить свои вопросы. Заметка останется на телефоне."</string>
     <string name="ui_remove_audio">"Убрать аудио"</string>
     <string name="ui_remove_audio_2">"Убрать звук"</string>

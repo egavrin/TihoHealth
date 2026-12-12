@@ -1793,7 +1793,7 @@ class MainActivity : ComponentActivity() {
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.ui_remove_imported_visits))
             .setMessage(
-                getString(R.string.ui_remove_1_s_unedited_calendar_appointments, imported.size)
+                resources.getQuantityString(R.plurals.remove_imported_visits, imported.size, imported.size)
             )
             .setNegativeButton(getString(R.string.ui_cancel), null)
             .setPositiveButton(getString(R.string.ui_remove_from_tiho)) { _, _ ->

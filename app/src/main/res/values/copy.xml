@@ -11,7 +11,6 @@
     <string name="ui_1_s_from_1_to_5">"%1$s from 1 to 5"</string>
     <string name="ui_1_s_just_one_reading_so">"%1$s · just one reading so far. Too early for a weekly comparison."</string>
     <string name="ui_1_s_kcal">" · %1$s kcal"</string>
-    <string name="ui_1_s_linked_entries_original_stored">"%1$d linked entries. Original stored on this device."</string>
     <string name="ui_1_s_logged_no_estimates_yet">"%1$d logged · No estimates yet"</string>
     <string name="ui_1_s_min">"%1$d min"</string>
     <string name="ui_1_s_n_n_2_s">"%1$s\n\n%2$s\n\nOnly these lines will go to OpenAI. No document or other entries."</string>
@@ -200,7 +199,6 @@
     <string name="ui_delete_everything_on_this_device">"Delete everything on this device?"</string>
     <string name="ui_delete_original">"Delete original"</string>
     <string name="ui_delete_reading">"Delete reading"</string>
-    <string name="ui_delete_the_original_and_1_s">"Delete the original and %1$d linked entries from this device?"</string>
     <string name="ui_delete_this_entry_linked_tasks_will">"Delete this entry? Linked tasks will keep a reference to the removed source."</string>
     <string name="ui_describe_a_meal">"Write a description"</string>
     <string name="ui_describe_the_meal_in_the_photo">"Describe the meal in the photo."</string>
@@ -578,7 +576,6 @@
     <string name="ui_reminder_from_conversation">"Reminder from conversation"</string>
     <string name="ui_reminders_enabled">"Reminders enabled"</string>
     <string name="ui_remove">"Remove"</string>
-    <string name="ui_remove_1_s_unedited_calendar_appointments">"Remove %1$d unedited calendar appointments from Tiho only? This keeps manual entries, edited visits and the original events in your calendar."</string>
     <string name="ui_remove_anything_you_do_not_need">"Remove anything you do not need or add your questions. The brief stays on this device."</string>
     <string name="ui_remove_audio">"Remove audio"</string>
     <string name="ui_remove_audio_2">"Remove audio"</string>
