@@ -38,7 +38,7 @@ internal class DailyContext(val records: List<JSONObject>, val today: LocalDate 
     private val byUpdate =
         compareByDescending<JSONObject> { it.optString("modifiedAt", it.optString("date")) }
     private val visits =
-        records.filter { it.optString("kind") == "visit" && it.optString("state") != "done" }
+        records.filter { it.optString("kind") == "visit" && it.optString("state") != "done" && !it.optBoolean("calendarMissing") }
     val next = visits.filterNot { VisitTime.past(it, today) }.minByOrNull(VisitTime::sortKey)
     val past = visits.filter { VisitTime.past(it, today) }.maxByOrNull(VisitTime::sortKey)
     val waiting =
@@ -381,6 +381,7 @@ internal class TodayOverview(private val a: MainActivity, private val records: L
             val right = column()
             val offer = highlight(left, add)
             context(right)
+            sources.rows(right,connectedOnly=true)
             parent.addView(AdaptiveColumns(a, left, right, divided = true))
             rule(parent, 12, 11)
             offer

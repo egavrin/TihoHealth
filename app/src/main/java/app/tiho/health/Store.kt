@@ -57,6 +57,37 @@ class Store private constructor(val context: Context) {
         Reminders.schedule(context, record)
     }
 
+    internal fun applyHealth(rows: List<JSONObject>): Int {
+        val previous = data
+        val current = records().associateByTo(linkedMapOf()) { it.getString("id") }
+        val deleted = data.optJSONArray("deletedIds")
+        val blocked = (0 until (deleted?.length() ?: 0)).map { deleted!!.getString(it) }.toSet()
+        val time = Instant.now().toString()
+        var changed = 0
+        for (row in rows) {
+            val id = row.getString("id")
+            require(id.startsWith("hc-") && row.optString("kind") in setOf("sleep","activity","steps"))
+            val existing = current[id]
+            if (id in blocked || existing?.optBoolean("userEdited")==true) continue
+            if (existing!=null && existing.optDouble("value")==row.optDouble("value") &&
+                existing.optString("source")==row.optString("source") &&
+                existing.optString("date")==row.optString("date") &&
+                existing.optString("title")==row.optString("title")) continue
+            current[id] = row.put("modifiedAt",time)
+            changed++
+        }
+        if (changed>0) {
+            data = JSONObject(previous.toString()).put("records", JSONArray(current.values.toList()))
+            try {
+                save()
+            } catch (failure: Exception) {
+                data=previous
+                throw failure
+            }
+        }
+        return changed
+    }
+
     internal fun applyCalendarChanges(changes: List<JSONObject>) {
         if (changes.isEmpty()) return
         val previous = data

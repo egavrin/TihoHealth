@@ -55,7 +55,7 @@ internal object VisitTime {
         if (
             r.optString("kind") != "visit" ||
                 r.optString("state") == "done" ||
-                r.optBoolean("reminderOff")
+                r.optBoolean("reminderOff") || r.optBoolean("calendarMissing")
         )
             return null
         val visit = instant(r)

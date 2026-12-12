@@ -8,7 +8,7 @@ import android.widget.TextView;
 import java.time.*;
 import java.util.ArrayList;
 
-/** Disposable API 35 emulator only. Never linked to the product. */
+/** Disposable API 36+ emulator only. Never linked to the product. */
 public class Writer extends Activity {
     private Metadata metadata(String id) {
         return new Metadata.Builder().setClientRecordId(id)
@@ -20,7 +20,11 @@ public class Writer extends Activity {
         setContentView(label);
         if (!intentIsTest()) { label.setText("Synthetic data writer for disposable emulators"); return; }
         ArrayList<android.health.connect.datatypes.Record> rows = new ArrayList<>();
-        for (int d = 7; d > 0; --d) {
+        if (getIntent().getBooleanExtra("later", false)) {
+            Instant end = Instant.now().minusSeconds(7200);
+            rows.add(new SleepSessionRecord.Builder(metadata("later"), end.minusSeconds(27000),end)
+                .setTitle("Demo nap").build());
+        } else for (int d = 7; d > 0; --d) {
             Instant start = LocalDate.now().minusDays(d).atStartOfDay(ZoneId.systemDefault()).toInstant();
             Instant noon = start.plusSeconds(43200);
             rows.add(new StepsRecord.Builder(metadata("steps"+d), noon, noon.plusSeconds(3600), 4000+d*100).build());

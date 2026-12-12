@@ -2,7 +2,7 @@
 # Run from repository root. This writes synthetic records to an isolated emulator.
 set -eu
 [[ "${ANDROID_SERIAL:-}" == emulator-* ]] || { echo "Set ANDROID_SERIAL to your disposable emulator"; exit 1; }
-[[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || exit 2
+[[ "$(adb shell -n getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || exit 2
 export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
 jar="$ANDROID_HOME/platforms/android-37.0/android.jar"
 tmp=$(mktemp -d)
@@ -30,9 +30,12 @@ XML
   aapt2 link -I "$jar" --manifest "$tmp/AndroidManifest.xml" -o "$tmp/app.apk"
   (cd "$tmp"; jar uf app.apk classes.dex)
   apksigner sign --ks "$tmp/key" --ks-pass pass:disposable "$tmp/app.apk"
-  adb uninstall "$pkg" >/dev/null || true
+  if adb shell -n pm path "$pkg" | grep -q '^package:'; then
+    echo "Existing fixture package. Use a fresh disposable emulator." >&2
+    exit 1
+  fi
   adb install --no-incremental -g "$tmp/app.apk"
-  adb shell am start -W -n "$pkg/qa.tiho.Writer"
+  adb shell -n am start -W -n "$pkg/qa.tiho.Writer"
   sleep 2
   adb exec-out uiautomator dump /dev/tty | grep -o 'text="[^"]*"' | head
 done

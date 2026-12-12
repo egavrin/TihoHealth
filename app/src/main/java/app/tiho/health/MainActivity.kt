@@ -140,14 +140,10 @@ class MainActivity : ComponentActivity() {
             if (action != null) action()
             else if (!ok) toast(getString(R.string.ui_access_denied_you_can_still_enter))
         }
-    val healthPermission =
-        registerForActivityResult(
-            androidx.health.connect.client.PermissionController
-                .createRequestPermissionResultContract()
-        ) { granted ->
-            if (granted.containsAll(HealthImport.permissions)) importHealth()
-            else toast(getString(R.string.ui_some_permissions_are_missing_you_can))
-        }
+    internal val sources = SourceControls(this)
+    internal fun sourcesChanged() {
+        if (!isFinishing && !isDestroyed && !assistant.isOpen() && currentFocus !is EditText && !copying) render()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -237,6 +233,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        sources.resume()
         if (renderedZone != ZoneId.systemDefault() || renderedDay != LocalDate.now()) render()
         assistant.resumeRecordingDraft()
         visitNote.resume()
@@ -1305,7 +1302,7 @@ class MainActivity : ComponentActivity() {
             .records()
             .filter {
                 it.optString("kind") == "visit" &&
-                    it.optString("state") != "done" &&
+                    it.optString("state") != "done" && !it.optBoolean("calendarMissing") &&
                     !VisitTime.past(it, LocalDate.now())
             }
             .minByOrNull(VisitTime::sortKey)
@@ -1321,7 +1318,7 @@ class MainActivity : ComponentActivity() {
             records
                 .filter {
                     it.optString("kind") == "visit" &&
-                        it.optString("state") != "done" &&
+                        it.optString("state") != "done" && !it.optBoolean("calendarMissing") &&
                         !VisitTime.past(it, LocalDate.now())
                 }
                 .sortedBy(VisitTime::sortKey)
@@ -1363,15 +1360,11 @@ class MainActivity : ComponentActivity() {
             diary.addView(group)
         }
         diary.addView(action(getString(R.string.ui_plan_a_visit), R.drawable.ic_plus) { editor("visit") })
-        val sync = prefs.getBoolean("calendarImportConfirmed", false)
-        diary.addView(
-            action(
-                if (sync) getString(R.string.ui_refresh_visits_from_calendar) else getString(R.string.ui_find_visits_in_calendar),
+        diary.addView(action(
+                if (SourceSync.enabled(this, SourceSync.CALENDAR)) words("Настроить календарь", "Calendar settings")
+                else getString(R.string.ui_find_visits_in_calendar),
                 R.drawable.ic_calendar,
-            ) {
-                calendarSetup()
-            }
-        )
+            ) { sources.calendar() })
         diary.addView(
             action(
                 if (visitNote.hasDraft) getString(R.string.ui_continue_after_visit)
@@ -1463,12 +1456,7 @@ class MainActivity : ComponentActivity() {
         val local = column()
         val data = column()
         local.addView(languageRow())
-        local.addView(action(getString(R.string.welcome_repeat)) {
-            prefs.edit().putBoolean("welcomeSeen",false).apply()
-            page = 0
-            offsets[0] = 0
-            render()
-        })
+        sources.rows(local)
         rule(local, 12, 10)
         local.addView(heading(getString(R.string.privacy), 24f))
         val connected = Vault(this).read() != null
@@ -1480,13 +1468,12 @@ class MainActivity : ComponentActivity() {
         }
         local.addView(action(words("Разбор документов", "Document review")) { labs.automaticSettings() })
         local.addView(action(words("Память и сводки", "Memory and summaries"), R.drawable.ic_book) { assistant.preferences() })
-        rule(local)
-        local.addView(heading(words("Мои приоритеты", "My priorities"), 24f))
+        data.addView(heading(words("Мои приоритеты", "My priorities"), 24f))
 
-        priorities.settings(local) { render() }
+        priorities.settings(data) { render() }
 
-        rule(local)
-        local.addView(heading(getString(R.string.ui_show_on_today), 23f))
+        rule(data)
+        data.addView(heading(getString(R.string.ui_show_on_today), 23f))
         listOf(
                 "mind" to getString(R.string.ui_well_being),
                 "movement" to getString(R.string.ui_sleep_and_movement),
@@ -1494,7 +1481,7 @@ class MainActivity : ComponentActivity() {
                 "care" to getString(R.string.ui_care),
             )
             .forEach { (key, label) ->
-                local.addView(
+                data.addView(
                     Switch(this).apply {
                         text = label
                         textSize = 16f
@@ -1508,29 +1495,7 @@ class MainActivity : ComponentActivity() {
                     }
                 )
             }
-        rule(data, 12, 10)
-        data.addView(heading(getString(R.string.ui_connections), 24f))
-        data.addView(
-            text(
-                getString(R.string.ui_only_on_request_device_and_calendar),
-                15f,
-                muted,
-            )
-        )
-        data.addView(
-            action(getString(R.string.ui_read_7_days_from_health_connect), R.drawable.ic_pulse) { healthSetup() }
-        )
-        data.addView(
-            action(
-                if (prefs.getBoolean("calendarImportConfirmed", false))
-                    words("Обновить визиты · ${prefs.getInt("calendarDays",30)} дн.", "Refresh visits · ${prefs.getInt("calendarDays",30)} days")
-                else getString(R.string.ui_calendar_find_visits),
-                R.drawable.ic_calendar,
-            ) {
-                calendarSetup()
-            }
-        )
-        data.addView(action(getString(R.string.ui_calendar_search_settings)) { calendarSetup(true) })
+        rule(data)
         if (
             store.records().any {
                 it.optString("id").startsWith("calendar-") &&
@@ -1539,7 +1504,6 @@ class MainActivity : ComponentActivity() {
             }
         )
             data.addView(action(getString(R.string.ui_remove_previous_calendar_imports)) { removeCalendarImports() })
-        rule(data)
         data.addView(heading(getString(R.string.ui_your_data), 23f))
         data.addView(
             text(
@@ -1573,6 +1537,7 @@ class MainActivity : ComponentActivity() {
                             offsets.fill(0)
                             Vault(this).clear()
                             prefs.edit().clear().commit()
+                            SourceSync.schedule(this)
                             render()
                             toast(getString(R.string.ui_local_data_deleted))
                         }
@@ -1581,6 +1546,12 @@ class MainActivity : ComponentActivity() {
                 .apply { setTextColor(Paper.error) }
         )
         rule(local)
+        local.addView(action(getString(R.string.welcome_repeat)) {
+            prefs.edit().putBoolean("welcomeSeen",false).apply()
+            page = 0
+            offsets[0] = 0
+            render()
+        })
         local.addView(heading(getString(R.string.ui_tiho_1_s, BuildConfig.VERSION_NAME), 22f))
         local.addView(action(getString(R.string.ui_check_for_updates)) { Updater(this).check() })
         local.addView(
@@ -1737,178 +1708,6 @@ class MainActivity : ComponentActivity() {
         d.show()
     }
 
-    private fun healthSetup() {
-        val status = androidx.health.connect.client.HealthConnectClient.getSdkStatus(this)
-        if (status != androidx.health.connect.client.HealthConnectClient.SDK_AVAILABLE) {
-            AlertDialog.Builder(this)
-                .setTitle(getString(R.string.ui_health_connect_unavailable))
-                .setMessage(
-                    getString(R.string.ui_check_health_connect_in_android_settings)
-                )
-                .setPositiveButton(getString(R.string.ui_got_it), null)
-                .show()
-            return
-        }
-        runJob(getString(R.string.ui_checking_access)) {
-            val client =
-                androidx.health.connect.client.HealthConnectClient.getOrCreate(this@MainActivity)
-            if (
-                client.permissionController
-                    .getGrantedPermissions()
-                    .containsAll(HealthImport.permissions)
-            ) {
-                importHealth()
-            } else healthPermission.launch(HealthImport.permissions)
-        }
-    }
-
-    private fun importHealth() {
-        runJob(getString(R.string.ui_reading_health_connect)) {
-            val n = withContext(Dispatchers.IO) { HealthImport.read(this@MainActivity, store) }
-            render()
-            toast(getString(R.string.ui_imported_1_s_entries_missing_data, n))
-        }
-    }
-
-    private fun calendarSetup(settingsOnly: Boolean = false) {
-        askPermission(Manifest.permission.READ_CALENDAR) {
-            runJob(getString(R.string.ui_reading_calendars)) {
-                val sources =
-                    withContext(Dispatchers.IO) { CalendarImport.visibleSources(this@MainActivity) }
-                if (sources.isEmpty())
-                    toast(getString(R.string.ui_no_visible_calendars_you_can_add))
-                else if (settingsOnly) configureCalendarImport(sources)
-                else if (prefs.getBoolean("calendarImportConfirmed", false))
-                    importCalendarVisits(calendarIds(sources))
-                else confirmCalendarImport(sources)
-            }
-        }
-    }
-
-    private fun calendarIds(sources: List<CalendarImport.Source>): List<Long> {
-        val saved = prefs.getStringSet("calendarSourceIds", null)
-        return sources.filter { saved == null || it.id.toString() in saved }.map { it.id }
-    }
-
-    private fun confirmCalendarImport(sources: List<CalendarImport.Source>) {
-        val ids = calendarIds(sources)
-        val names = sources.filter { it.id in ids }.map { it.name }
-        val summary =
-            names.take(3).joinToString() + if (names.size > 3) words(" и ещё ${names.size - 3}", " and ${names.size - 3} more") else ""
-        val today = LocalDate.now()
-        val days = prefs.getInt("calendarDays", 30)
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.ui_find_visits_in_calendar))
-            .setMessage(
-                getString(R.string.ui_today_and_the_next_1_s, days,dateLabel(today.plusDays(days.toLong()).toString())) +
-                    "Календари · ${summary.ifBlank { "не выбраны" }}\n\n" +
-                    getString(R.string.ui_we_look_for_appointment_words_such)
-            )
-            .setNegativeButton(getString(R.string.ui_cancel), null)
-            .setNeutralButton(getString(R.string.ui_customise)) { _, _ -> configureCalendarImport(sources) }
-            .setPositiveButton(getString(R.string.ui_find_visits)) { _, _ ->
-                if (ids.isEmpty()) toast(getString(R.string.ui_choose_at_least_one_calendar))
-                else importCalendarVisits(ids)
-            }
-            .show()
-    }
-
-    private fun configureCalendarImport(sources: List<CalendarImport.Source>) {
-        val choices = arrayOf(getString(R.string.ui_7_days), getString(R.string.ui_30_days), getString(R.string.ui_90_days))
-        val periods = intArrayOf(7, 30, 90)
-        val selected = periods.indexOf(prefs.getInt("calendarDays", 30)).coerceAtLeast(0)
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.ui_time_range))
-            .setSingleChoiceItems(choices, selected) { dialog, index ->
-                dialog.dismiss()
-                chooseCalendarSources(sources, periods[index])
-            }
-            .setNegativeButton(getString(R.string.ui_cancel), null)
-            .show()
-    }
-
-    private fun chooseCalendarSources(sources: List<CalendarImport.Source>, days: Int) {
-        val chosen = calendarIds(sources).toMutableSet()
-        val checked = BooleanArray(sources.size) { sources[it].id in chosen }
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.ui_calendars_to_search))
-            .setMultiChoiceItems(sources.map { it.name }.toTypedArray(), checked) { _, i, selected
-                ->
-                if (selected) chosen.add(sources[i].id) else chosen.remove(sources[i].id)
-            }
-            .setNegativeButton(getString(R.string.ui_cancel), null)
-            .setPositiveButton(getString(R.string.ui_done_2)) { _, _ ->
-                if (chosen.isEmpty()) {
-                    toast(getString(R.string.ui_no_changes_made_select_at_least))
-                    return@setPositiveButton
-                }
-                prefs
-                    .edit()
-                    .putStringSet("calendarSourceIds", chosen.map(Long::toString).toSet())
-                    .putInt("calendarDays", days)
-                    .putBoolean("calendarImportConfirmed", false)
-                    .apply()
-                render()
-                confirmCalendarImport(sources)
-            }
-            .show()
-    }
-
-    private fun importCalendarVisits(ids: List<Long>) {
-        if (ids.isEmpty()) {
-            toast(getString(R.string.ui_select_a_calendar_in_search_settings))
-            return
-        }
-        runJob(getString(R.string.ui_looking_for_visits)) {
-            val first = LocalDate.now()
-            val days = prefs.getInt("calendarDays", 30).toLong()
-            val visits =
-                withContext(Dispatchers.IO) {
-                    CalendarImport.read(this@MainActivity, ids, days, first)
-                }
-            val result =
-                CalendarImport.merge(store, visits, ids.toSet(), first, first.plusDays(days))
-            val edit = prefs.edit().putBoolean("calendarImportConfirmed", true)
-            if (!prefs.contains("calendarSourceIds"))
-                edit.putStringSet("calendarSourceIds", ids.map(Long::toString).toSet())
-            edit.apply()
-            render()
-            val summary =
-                when {
-                    result.added + result.updated > 0 ->
-                        getString(R.string.ui_added_1_s_updated_2_s, result.added,result.updated)
-                    visits.isEmpty() -> getString(R.string.ui_no_matching_visits_you_can_add)
-                    else -> getString(R.string.ui_visits_already_up_to_date)
-                }
-            if (result.missing.isNotEmpty() || result.conflicts > 0) {
-                val panel = column().apply { setPadding(dp(20), dp(8), dp(20), dp(16)) }
-                panel.addView(text(summary, 14f, teal, true))
-                if (result.conflicts > 0)
-                    panel.addView(
-                        text(getString(R.string.ui_left_1_s_similar_older_entries, result.conflicts))
-                    )
-                if (result.missing.isNotEmpty()) {
-                    panel.addView(
-                        text(
-                            getString(R.string.ui_some_appointments_are_no_longer_visible),
-                            15f,
-                        )
-                    )
-                    result.missing.sortedBy(VisitTime::sortKey).forEach { r ->
-                        panel.addView(
-                            button("${r.optString("title")} · ${recordedDate(r)}") { detail(r) }
-                        )
-                    }
-                }
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle(getString(R.string.ui_review_changes))
-                    .setView(ScrollView(this@MainActivity).apply { addView(panel) })
-                    .setNegativeButton(getString(R.string.ui_close), null)
-                    .show()
-            } else toast(summary)
-        }
-    }
-
     private fun removeCalendarImports() {
         val imported =
             store.records().filter {
@@ -1923,6 +1722,7 @@ class MainActivity : ComponentActivity() {
             )
             .setNegativeButton(getString(R.string.ui_cancel), null)
             .setPositiveButton(getString(R.string.ui_remove_from_tiho)) { _, _ ->
+                SourceSync.disconnect(this,SourceSync.CALENDAR)
                 store.removeUneditedCalendarImports()
                 render()
                 toast(getString(R.string.ui_imported_visits_removed))
