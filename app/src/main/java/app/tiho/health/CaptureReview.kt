@@ -98,7 +98,7 @@ internal class CaptureReview(
                     setTextColor(Paper.ink)
                     background = surface(Paper.sand, 17)
                     setPadding(dp(14), dp(13), dp(14), dp(13))
-                    contentDescription = "Изменить текст. $raw"
+                    contentDescription = a.getString(R.string.ui_edit_text_1_s, raw)
                 }
             left.addView(transcript)
             val reply = LocalReply(a, focus, memory)
@@ -119,7 +119,7 @@ internal class CaptureReview(
                 var pickDate: (() -> Unit)? = null
                 var pickTime: (() -> Unit)? = null
                 val permissions =
-                    action("Настроить уведомления в Android") {
+                    action(a.getString(R.string.ui_manage_android_notifications)) {
                             val channel =
                                 getSystemService(NotificationManager::class.java)
                                     .getNotificationChannel("care")
@@ -155,12 +155,12 @@ internal class CaptureReview(
                         Integer.bitCount(m.getInt("notes")) + if (m.optBoolean("alarm")) 1 else 0
                     commitButton.text =
                         when {
-                            amount == 0 -> "Ничего не выбрано"
-                            m.optBoolean("alarm") && !m.has("date") -> "Выбрать дату"
-                            m.optBoolean("alarm") && !m.has("time") -> "Выбрать время"
-                            m.optBoolean("alarm") && amount == 1 -> "Создать напоминание"
-                            m.optBoolean("alarm") -> "Сохранить $amount и напомнить"
-                            else -> "Сохранить $amount"
+                            amount == 0 -> a.getString(R.string.ui_nothing_selected)
+                            m.optBoolean("alarm") && !m.has("date") -> a.getString(R.string.ui_choose_date)
+                            m.optBoolean("alarm") && !m.has("time") -> a.getString(R.string.ui_choose_time)
+                            m.optBoolean("alarm") && amount == 1 -> a.getString(R.string.ui_create_reminder)
+                            m.optBoolean("alarm") -> a.getString(R.string.ui_save_1_s_and_remind_me, amount)
+                            else -> a.getString(R.string.ui_save_1_s, amount)
                         }
                     commitButton.isEnabled = amount > 0 && !pendingSave
                     commitButton.alpha = if (commitButton.isEnabled) 1f else .5f
@@ -201,26 +201,26 @@ internal class CaptureReview(
                                     it.contains("результат", true) || it.contains("бланк", true)
                                 }
                             )
-                                "В дневник, без привязки к визиту. Ожидания останутся открытыми."
-                            else if (plan.notes.size == 1) "Заметка в дневнике."
-                            else "Отдельные заметки в дневнике.") +
-                                if (clip != null) " Только выбранный текст, без звука." else "",
+                                a.getString(R.string.ui_journal_only_no_visit_will_be)
+                            else if (plan.notes.size == 1) a.getString(R.string.ui_one_journal_entry)
+                            else a.getString(R.string.ui_separate_journal_entries)) +
+                                if (clip != null) a.getString(R.string.ui_only_selected_text_without_audio) else "",
                             14f,
                             Paper.muted,
                         )
                     )
                 if (alarm != null) {
                     if (plan.notes.isNotEmpty()) rule(choices)
-                    selection("Напомнить · " + alarm.title, m.getBoolean("alarm")) {
+                    selection(a.getString(R.string.ui_remind_me) + alarm.title, m.getBoolean("alarm")) {
                         m.put("alarm", it)
                     }
                     val date = runCatching { LocalDate.parse(m.getString("date")) }.getOrNull()
                     val time = runCatching { LocalTime.parse(m.getString("time")) }.getOrNull()
                     val dayLabel =
                         when (date) {
-                            null -> "Выбрать дату"
-                            LocalDate.now() -> "Сегодня, " + dateLabel(date.toString())
-                            LocalDate.now().plusDays(1) -> "Завтра, " + dateLabel(date.toString())
+                            null -> a.getString(R.string.ui_choose_date)
+                            LocalDate.now() -> a.getString(R.string.ui_today_2) + dateLabel(date.toString())
+                            LocalDate.now().plusDays(1) -> a.getString(R.string.ui_tomorrow_2) + dateLabel(date.toString())
                             else -> dateLabel(date.toString())
                         }
                     pickDate = {
@@ -262,13 +262,13 @@ internal class CaptureReview(
                     }
                     timeControls.addView(
                         action(
-                            time?.let { "Около $it" } ?: "Во сколько напомнить?",
+                            time?.let { a.getString(R.string.ui_around_1_s, it) } ?: a.getString(R.string.ui_what_time_should_i_remind_you),
                             R.drawable.ic_clock,
                             click = pickTime,
                         )
                     )
                     timeControls.addView(
-                        text("Android может задержать уведомление.", 13f, Paper.muted)
+                        text(a.getString(R.string.ui_android_may_delay_the_notification), 13f, Paper.muted)
                     )
                     choices.addView(timeControls)
                 }
@@ -283,7 +283,7 @@ internal class CaptureReview(
                     val request =
                         if (m.optBoolean("alarm") && alarm != null) {
                             if (alarm.title.isBlank()) {
-                                error("Поправьте текст и укажите, о чём напомнить.")
+                                error(a.getString(R.string.ui_edit_the_text_to_say_what))
                                 return@setOnClickListener
                             }
                             if (!m.has("date")) {
@@ -302,19 +302,19 @@ internal class CaptureReview(
                                     .getOrNull()
                             if (local == null) {
                                 error(
-                                    if (m.has("date")) "Выберите время напоминания."
-                                    else "Укажите дату и время."
+                                    if (m.has("date")) a.getString(R.string.ui_choose_a_reminder_time)
+                                    else a.getString(R.string.ui_set_a_date_and_time)
                                 )
                                 return@setOnClickListener
                             }
                             val offsets = ZoneId.systemDefault().rules.getValidOffsets(local)
                             if (offsets.size != 1) {
-                                error("На это время приходится перевод часов. Выберите другое.")
+                                error(a.getString(R.string.ui_the_clocks_change_at_this_time))
                                 return@setOnClickListener
                             }
                             val at = local.toInstant(offsets.single())
                             if (!at.isAfter(Instant.now())) {
-                                error("Это время уже прошло. Выберите другое.")
+                                error(a.getString(R.string.ui_this_time_has_passed_choose_another))
                                 return@setOnClickListener
                             }
                             alarm.title to at
@@ -329,7 +329,7 @@ internal class CaptureReview(
                         if (request != null && !notificationsEnabled()) {
                             permissions.visibility = View.VISIBLE
                             error(
-                                "Уведомления выключены. Напоминание не создано. Включите их в Android или снимите выбор."
+                                a.getString(R.string.ui_notifications_are_off_no_reminder_was)
                             )
                             return
                         }
@@ -358,8 +358,8 @@ internal class CaptureReview(
                 if (plan.question != null || plan.changedPlans) {
                     right.addView(
                         action(
-                            if (focus.selected == Priority.OPEN) "Выбрать приоритет"
-                            else "Приоритет · " + focus.selected.label
+                            if (focus.selected == Priority.OPEN) a.getString(R.string.ui_choose_a_priority)
+                            else a.getString(R.string.ui_priority) + focus.selected.label
                         ) {
                             focus.pick {
                                 a.refresh()
@@ -369,14 +369,14 @@ internal class CaptureReview(
                     )
                 }
                 if (plan.changedPlans || plan.question == LocalIntake.Question.PRIORITY)
-                    right.addView(action("Что в памяти") { remember() })
+                    right.addView(action(a.getString(R.string.ui_what_tiho_remembers)) { remember() })
                 val footer =
                     row().apply {
                         val label =
                             when {
-                                plan.clarification != null -> "Поправить текст"
-                                plan.talkOnly -> "Продолжить разговор"
-                                else -> "Другой вопрос"
+                                plan.clarification != null -> a.getString(R.string.ui_edit_text)
+                                plan.talkOnly -> a.getString(R.string.ui_keep_talking)
+                                else -> a.getString(R.string.ui_ask_another_question)
                             }
                         addView(
                             inkButton(
@@ -396,7 +396,7 @@ internal class CaptureReview(
                         if (plan.clarification == null)
                             addView(
                                 iconAction(
-                                        if (clip != null) "Голосовой черновик" else "Говорить",
+                                        if (clip != null) a.getString(R.string.ui_voice_draft) else a.getString(R.string.ui_talk),
                                         R.drawable.ic_talk,
                                     ) {
                                         clear()

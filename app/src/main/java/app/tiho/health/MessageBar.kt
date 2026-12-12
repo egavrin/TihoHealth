@@ -14,6 +14,10 @@ internal val Context.russian get() = resources.configuration.locales[0].language
 
 internal fun Context.words(ru: String, en: String) = if (russian) ru else en
 
+/** Value types without a Context follow the Android app locale, including a runtime change. */
+internal fun localText(ru: String, en: String) =
+    if (java.util.Locale.getDefault().language == "ru") ru else en
+
 /** The same draft and actions belong to the journal dock and the open conversation. */
 internal class MessageBar(
     private val a: MainActivity,

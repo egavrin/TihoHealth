@@ -247,7 +247,7 @@ object Cloud {
                         out.write(s.toByteArray())
                     }
                     write(
-                        "--$boundary\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\ngpt-transcribe\r\n--$boundary\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\nru\r\n--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"note.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n"
+                        "--$boundary\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\ngpt-transcribe\r\n--$boundary\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n${localText("ru","en")}\r\n--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"note.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n"
                     )
                     val bytes = ByteArray(16_384)
                     while (true) {

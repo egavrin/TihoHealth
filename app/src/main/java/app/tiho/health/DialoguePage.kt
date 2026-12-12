@@ -104,8 +104,8 @@ internal class DialoguePage(private val a: MainActivity, onClose: () -> Unit) :
         voice: VoiceDraft,
         title: String,
         stop: () -> Unit,
-        titleBar: String = "Диалог",
-        onStopHint: String = "Только на телефоне",
+        titleBar: String = a.getString(R.string.ui_conversation),
+        onStopHint: String = a.getString(R.string.ui_only_on_this_device),
         cancel: () -> Unit,
     ) =
         with(a) {

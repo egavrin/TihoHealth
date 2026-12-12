@@ -104,7 +104,7 @@ internal class Conversation(private val a: MainActivity, private val prefs: Shar
     }
 }
 
-internal enum class LocalSkill(val label: String, val phrases: Set<String>) {
+internal enum class LocalSkill(private val ru: String, val phrases: Set<String>) {
     WEEK(
         "Моя неделя",
         setOf(
@@ -172,11 +172,30 @@ internal enum class LocalSkill(val label: String, val phrases: Set<String>) {
         ),
     );
 
+    val label get() = localText(ru,when(this) {
+        WEEK -> "My week"
+        HISTORY -> "Care history"
+        LABS -> "My documents"
+        VISIT -> "Prepare for my visit"
+        PAUSE -> "A quiet pause"
+        FOOD -> "My meals"
+        MEMORY -> "What do you remember?"
+    })
+
     companion object {
         fun match(text: String): LocalSkill? {
             val clean =
                 text.trim().lowercase().trimEnd('.', '?', '!').replace(Regex("""\s+"""), " ")
-            return entries.firstOrNull { clean in it.phrases }
+            return when(clean) {
+                "my week","show my week" -> WEEK
+                "my health history","care history" -> HISTORY
+                "my documents","my test results","show documents" -> LABS
+                "prepare for my visit","visit brief" -> VISIT
+                "a quiet pause","meditation","take a break" -> PAUSE
+                "my meals","show my meals" -> FOOD
+                "memory","what do you remember","what do you remember about me" -> MEMORY
+                else -> entries.firstOrNull { clean in it.phrases }
+            }
         }
 
         private const val ARCHIVE = """в\s+(?:моих\s+)?(?:анализах|документах|бланках|pdf|пдф)"""
@@ -202,7 +221,7 @@ internal enum class LocalSkill(val label: String, val phrases: Set<String>) {
 
         private val command =
             Regex(
-                """(?isu)^\s*запомни(?:\s*,?\s*пожалуйста)?(?:\s*[,.:—-]\s*|\s+)(?:что\s+)?(.{2,})$"""
+                """(?isu)^\s*(?:запомни(?:\s*,?\s*пожалуйста)?|remember(?:\s+that)?)(?:\s*[,.:—-]\s*|\s+)(?:что\s+)?(.{2,})$"""
             )
 
         fun memoryText(text: String) =

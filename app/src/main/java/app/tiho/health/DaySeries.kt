@@ -5,19 +5,32 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.json.JSONObject
 
-internal enum class Metric(val key: String, val title: String, val unit: String) {
+internal enum class Metric(val key: String, private val russianTitle: String, private val russianUnit: String) {
     SLEEP("sleep", "Сон", "ч"),
     STEPS("steps", "Шаги", "шагов"),
     MOOD("mood", "Самочувствие", "/ 5"),
     ENERGY("energy", "Энергия", "/ 5"),
     STRESS("stress", "Напряжение", "/ 5");
 
+    val title get() = localText(russianTitle, when(this) {
+        SLEEP -> "Sleep"
+        STEPS -> "Steps"
+        MOOD -> "Well-being"
+        ENERGY -> "Energy"
+        STRESS -> "Stress"
+    })
+    val unit get() = localText(russianUnit,when(this) {
+        SLEEP -> "h"
+        STEPS -> "steps"
+        else -> "/ 5"
+    })
+
     val score
         get() = unit == "/ 5"
 
     fun display(value: Double): String =
         if (this == STEPS) String.format(Locale.ROOT, "%.0f", value)
-        else String.format(Locale.forLanguageTag("ru"), "%.1f", value).removeSuffix(",0")
+        else String.format(Locale.getDefault(), "%.1f", value).removeSuffix(",0").removeSuffix(".0")
 
     fun withUnit(value: Double) = "${display(value)} $unit"
 }
@@ -172,7 +185,7 @@ internal class DaySeries(
 
     fun period(): String {
         val pattern = if (from.year != today.year) "d MMM yyyy" else "d MMM"
-        val fmt = DateTimeFormatter.ofPattern(pattern, Locale.forLanguageTag("ru"))
+        val fmt = DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
         return from.format(fmt) + " – " + today.format(fmt)
     }
 }

@@ -98,16 +98,16 @@ class Store private constructor(val context: Context) {
         val source =
             JSONObject()
                 .put("kind", "source")
-                .put("title", "Сообщение помощнику")
+                .put("title", context.getString(R.string.ui_message_to_tiho))
                 .put("note", message)
-                .put("source", "Текст сообщения или расшифровка · без других реплик")
+                .put("source", context.getString(R.string.ui_message_or_transcript_only_without_other))
         val task =
             JSONObject()
                 .put("kind", "task")
                 .put("title", approved.getString("title"))
                 .put("note", approved.getString("note"))
                 .put("state", "waiting")
-                .put("source", "Из диалога · проверено пользователем")
+                .put("source", context.getString(R.string.ui_from_conversation_reviewed))
         appendNew(listOf(source, task)) { fresh ->
             fresh.last().put("sourceId", fresh.first().getString("id"))
         }
@@ -129,7 +129,7 @@ class Store private constructor(val context: Context) {
                     .put("title", waiting)
                     .put("note", "")
                     .put("state", "waiting")
-                    .put("source", "После визита · подтверждено")
+                    .put("source", context.getString(R.string.ui_after_visit_confirmed))
             )
         return appendNew(entries) { fresh ->
             fresh.forEach { it.put("captureId", token) }
@@ -179,9 +179,9 @@ class Store private constructor(val context: Context) {
                 .map { line ->
                     JSONObject()
                         .put("kind", "journal")
-                        .put("title", line.take(55).ifBlank { "Голосовая заметка" })
+                        .put("title", line.take(55).ifBlank { context.getString(R.string.ui_voice_note_2) })
                         .put("note", line)
-                        .put("source", "Из диалога · проверено")
+                        .put("source", context.getString(R.string.ui_from_conversation_reviewed_2))
                 }
                 .toMutableList()
         if (audio != null) entries.single().put("audio", audio)
@@ -195,7 +195,7 @@ class Store private constructor(val context: Context) {
                     .put("note", "")
                     .put("state", "planned")
                     .put("remindAt", at.toEpochMilli())
-                    .put("source", "Напоминание из диалога")
+                    .put("source", context.getString(R.string.ui_reminder_from_conversation))
             )
         }
         require(entries.isNotEmpty())
@@ -432,7 +432,7 @@ class ReminderReceiver : BroadcastReceiver() {
         nm.createNotificationChannel(
             NotificationChannel(
                 "care",
-                "Напоминания о заботе",
+                c.getString(R.string.ui_care_reminders),
                 NotificationManager.IMPORTANCE_DEFAULT,
             )
         )
@@ -452,10 +452,10 @@ class ReminderReceiver : BroadcastReceiver() {
                 1,
                 NotificationCompat.Builder(c, "care")
                     .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                    .setContentTitle("Тихо · ваш план")
+                    .setContentTitle(c.getString(R.string.ui_tiho_your_plan))
                     .setContentText(
-                        if (isTask) "У вас есть напоминание. Откройте приложение."
-                        else "У вас запланирована встреча. Откройте приложение."
+                        if (isTask) c.getString(R.string.ui_you_have_a_reminder_open_tiho)
+                        else c.getString(R.string.ui_you_have_an_appointment_open_tiho)
                     )
                     .setContentIntent(open)
                     .setAutoCancel(true)
