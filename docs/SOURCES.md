@@ -14,9 +14,13 @@ a particular watch, account or region actually supplied.
 
 ## Connecting once
 
-In Settings, choose Calendar or Health Connect independently. Existing 0.10 manual imports remain local, with the same selection and reminders. They do not enroll you for scheduled access. Changes to the list of visible calendars never add sources automatically.
+Open **Menu → Settings → Calendar and Health Connect**. Connect each source independently. Existing 0.10 manual imports remain local, with the same selection and reminders. They do not enroll you for scheduled access. Changes to the list of visible calendars never add sources automatically.
 
-Calendar reads appointment-like titles and start times in the selected window. It excludes declined or cancelled events. One event can move without changing the local visit ID or creating another notification. Only enable reminders for new visits if you want them. A missing occurrence is retained as a historical copy and no longer drives an alarm. User edits and individual deletions win over later reads. Disconnecting leaves existing records in place. Removing previous imports also disconnects the source.
+Calendar reads the times of events in the selected calendars. An initial connection uses visible calendars. Expand **Calendars and notifications** to change them. With no key you can select a visit explicitly. A previous import stays linked to its event. Ordinary events never become visits just because their titles contain a particular word.
+
+**Find visits with OpenAI** is an optional title-only check on opening Tiho. At most 40 new titles and two calls can run in a day. Tiho saves a local fingerprint of each attempted title. A failed batch offers manual selection. Calendar descriptions, addresses and other fields do not accompany the titles. Asking about an open time is a separate choice under **Assistant and memory → Readings and routine**. Only gaps in the selected calendars are available to that tool. A gap is not proof of availability. Tiho writes nothing to the source calendar.
+
+A moved visit keeps its ID and linked notes. Cancelled or declined occurrences stay out of suggestions. A missing occurrence remains a historical copy. Reminders are opt-in. Manual edits and individual deletions win over later reads. Disconnecting leaves earlier copies in place. Removing previous imports also disconnects the source.
 
 Health Connect reads only the approved types. The last seven days include today. Daily steps use [Android aggregates](https://developer.android.com/health-and-fitness/health-connect/aggregate-data) with the user's source priority. A missing aggregate is a gap, never a zero. Sleep represents elapsed session time including interruptions. Concurrent sessions may overlap. The provider package name identifies a source. Tiho requests no write permissions.
 

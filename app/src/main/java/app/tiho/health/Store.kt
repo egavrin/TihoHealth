@@ -175,8 +175,10 @@ class Store private constructor(val context: Application) {
         audio: String?,
         documentId: String?,
         category: String?,
+        photo: String? = null,
     ): JSONObject {
-        require(token.isNotBlank() && (text.isNotBlank() || audio != null))
+        require(photo == null || documentId == null)
+        require(token.isNotBlank() && (text.isNotBlank() || audio != null || photo != null))
         val existing = records()
         existing.firstOrNull { it.optString("captureId") == token }?.let { return it }
         require(documentId == null || existing.any { it.optString("kind") == "labSource" && it.optString("id") == documentId })
@@ -185,74 +187,14 @@ class Store private constructor(val context: Application) {
             .put("title", text.lineSequence().first().take(70).ifBlank { context.getString(R.string.saved_audio) })
             .put("note", text).put("source", context.getString(R.string.diary))
             .put("sentAt", Instant.now().toString())
+        if (photo != null) {
+            row.put("photo",photo)
+            if (text.isBlank()) row.put("title",context.words("Фотография","Photograph"))
+        }
         if (category != null) row.put("category", category)
         if (documentId != null) row.put("sourceId",documentId)
         if (audio != null) row.put("audio",audio)
         return appendNew(listOf(row)).single()
-    }
-
-    /**
-     * Construct all fields from the selected lines, never from a JSON response or document. A
-     * retried review token cannot insert another batch, even across process death.
-     */
-    internal fun saveCapture(
-        token: String,
-        notes: List<String>,
-        reminder: Pair<String, Instant>?,
-        audio: String? = null,
-        sourceId: String? = null,
-    ): List<JSONObject> {
-        require(token.isNotBlank() && notes.size <= 12)
-        val prior = records().filter { it.optString("captureId") == token }
-        if (prior.isNotEmpty()) return prior
-        val entries =
-            notes
-                .map { line ->
-                    JSONObject()
-                        .put("kind", "journal")
-                        .put("title", line.take(55).ifBlank { context.getString(R.string.ui_voice_note_2) })
-                        .put("note", line)
-                        .put("source", context.getString(R.string.ui_from_conversation_reviewed_2))
-                }
-                .toMutableList()
-        if (audio != null) entries.single().put("audio", audio)
-        if (reminder != null) {
-            val (title, at) = reminder
-            require(title.isNotBlank() && at.isAfter(Instant.now()))
-            entries.add(
-                JSONObject()
-                    .put("kind", "task")
-                    .put("title", title)
-                    .put("note", "")
-                    .put("state", "planned")
-                    .put("remindAt", at.toEpochMilli())
-                    .put("source", context.getString(R.string.ui_reminder_from_conversation))
-            )
-        }
-        require(entries.isNotEmpty())
-        val fresh =
-            appendNew(entries) { created ->
-                created.forEach { entry ->
-                    entry.put("captureId", token)
-                    if (sourceId != null && records().any { it.optString("id") == sourceId })
-                        entry.put("sourceId", sourceId)
-                }
-                if (reminder != null)
-                    created
-                        .last()
-                        .put(
-                            "date",
-                            reminder.second.atZone(ZoneId.systemDefault()).toLocalDate().toString(),
-                        )
-            }
-        try {
-            fresh.filter(Reminders::supported).forEach { Reminders.schedule(context, it) }
-        } catch (e: Exception) {
-            // An Android refusal must not leave a confirmed-looking reminder behind.
-            removeGroup(fresh.map { it.getString("id") }.toSet())
-            throw e
-        }
-        return fresh
     }
 
     internal fun undoCapture(batch: List<JSONObject>): Boolean {
@@ -331,7 +273,12 @@ class Store private constructor(val context: Application) {
             data = previous
             throw e
         }
+        for (row in before) {
+            val id = row.getString("id")
+            if (id in ids || row.optString("sourceId") in ids) AgentJobs.stop(context,id,remove=true)
+        }
         removed.filter { it.optString("kind") == "labSource" }.forEach {
+            AgentJobs.revokeFile(context,it.getString("id"))
             DocumentQueue.stop(context, it.getString("id"), delete=true)
         }
         removed.filter(Reminders::supported).forEach { Reminders.cancel(context, it) }
@@ -365,6 +312,7 @@ class Store private constructor(val context: Application) {
     }
 
     fun clear() {
+        AgentJobs.disable(context)
         DocumentQueue.clear(context)
         records().forEach { Reminders.cancel(context, it) }
         data = JSONObject().put("records", JSONArray())

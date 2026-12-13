@@ -9,13 +9,16 @@ import org.json.JSONObject
 
 /** Separate from records and exports. Nothing here initiates network activity. */
 internal class PersonalMemory(private val a: MainActivity, private val prefs: SharedPreferences) {
-    private fun lines(): List<String> {
-        val raw = prefs.getString("memories", null)
-        if (raw == null)
-            return listOfNotNull(prefs.getString("memo", null)?.trim()?.takeIf { it.isNotEmpty() })
-        val array = JSONArray(raw)
-        return (0 until array.length()).map { array.getString(it) }
+    companion object {
+        fun entries(prefs: SharedPreferences): List<String> {
+            val raw = prefs.getString("memories", null)
+            if (raw == null)
+                return listOfNotNull(prefs.getString("memo", null)?.trim()?.takeIf { it.isNotEmpty() })
+            return JSONArray(raw).strings()
+        }
     }
+
+    private fun lines() = entries(prefs)
 
     val count
         get() = lines().size
@@ -33,6 +36,17 @@ internal class PersonalMemory(private val a: MainActivity, private val prefs: Sh
         val e = prefs.edit().putString("memories", JSONArray(next).toString()).remove("memo")
         if (next.isEmpty()) e.remove("includeMemories")
         e.apply()
+    }
+
+    fun record(value: String, previous: String): Boolean {
+        if (previous.isBlank()) return remember(value)
+        val before = lines()
+        if (previous !in before || contains(value) || value.length !in 2..240) return false
+        val next = before.map { if (it == previous) value else it }
+        if (next.joinToString("\n").length > 3000) return false
+        save(next)
+        a.toast(a.words("Память обновлена","Memory updated"))
+        return true
     }
 
     fun remember(text: String): Boolean {
@@ -199,6 +213,7 @@ internal class ChatHistory(private val a: MainActivity, private val prefs: Share
                     minHeight = a.dp(48)
                     setOnCheckedChangeListener { _, checked ->
                         prefs.edit().putBoolean("keepChats", checked).apply()
+                        if (!checked) AgentJobs.disable(a)
                     }
                 }
             )

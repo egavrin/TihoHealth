@@ -1,0 +1,13 @@
+// Installed contract test only. This process never shares an ID or key with a real installation.
+allprojects { p ->
+    p.plugins.withId('com.android.application') {
+        p.androidComponents.finalizeDsl { android ->
+            android.buildTypes.getByName('debug').applicationIdSuffix =
+                p.findProperty('tihoContract') == 'installed' ? '.smoke' : '.study'
+            def debug = android.sourceSets.getByName('debug')
+            debug.java.srcDir(p.rootProject.file('qa/study/java'))
+            debug.manifest.srcFile(p.rootProject.file('qa/study/AndroidManifest.xml'))
+            debug.res.srcDir(p.rootProject.file('qa/study/res'))
+        }
+    }
+}

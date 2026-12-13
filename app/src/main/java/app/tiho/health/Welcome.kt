@@ -30,8 +30,11 @@ internal fun MainActivity.languageRow(compact: Boolean = false) =
 
 internal fun MainActivity.welcome(parent: LinearLayout) {
     val options = column()
-    options.addView(heading(getString(R.string.welcome_title), 26f))
-    options.addView(text(getString(R.string.welcome_body), 16f, Paper.muted))
+    options.addView(heading(words("Что хочется запомнить?", "What’s on your mind?"), 30f))
+    options.addView(text(words(
+        "Напишите внизу, нажмите на микрофон или прикрепите файл. Здесь останутся записи и ответы.",
+        "Type below, tap the microphone or attach a file. Your notes and answers stay together here."
+    ), 17f, Paper.muted))
     options.addView(
         button(getString(R.string.welcome_local)) {
             finishWelcome()
@@ -46,15 +49,9 @@ internal fun MainActivity.welcome(parent: LinearLayout) {
             }
         }
     )
-    // Keep the choices above the dock. On a cover the question is the heading.
-    if (resources.configuration.fontScale > 1.32f) {
-        parent.addView(options)
-    } else {
-        val day = heading(getString(R.string.today), 38f)
-        val intro = column().apply {
-            addView(day)
-            addView(landscape())
-        }
-        parent.addView(AdaptiveColumns(this, intro, options, divided = true, wideOnly = day))
-    }
+    options.addView(text(words(
+        "Без ключа записи остаются на телефоне. ИИ можно подключить позже.",
+        "Without a key, notes stay on this phone. You can connect AI later."
+    ), 14f, Paper.muted))
+    parent.addView(options)
 }

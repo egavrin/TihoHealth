@@ -189,8 +189,8 @@ internal fun MainActivity.pageThumbnail(file: File, page: Int, count: Int, enlar
                     if (!isAttachedToWindow) return@launch
                     setImageBitmap(preview)
                     contentDescription = words(
-                        "Увеличить оригинал · стр. $page из $count",
-                        "Enlarge original · page $page of $count",
+                        "Увеличить оригинал · стр. $page" + if (count>0) " из $count" else "",
+                        "Enlarge original · page $page" + if (count>0) " of $count" else "",
                     )
                     isFocusable = true
                     setOnClickListener { enlarge() }

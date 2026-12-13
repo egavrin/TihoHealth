@@ -47,7 +47,7 @@ internal class DocumentPanel(private val a: MainActivity, private val source: JS
                     else -> messages.find { it.optString("id") == selectedId }
                 }
             val query = message?.optString("originalText").orEmpty()
-            val question = LocalIntake.asksForInformation(query)
+            val question = query.isNotBlank()
             if (message != null) {
                 left.addView(
                     text(

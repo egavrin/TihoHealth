@@ -109,7 +109,11 @@ class Labs(private val a: MainActivity) {
     }
 
     fun detail(r: JSONObject) {
-        if (r.optString("kind") == "labSource") a.assistant.focusDocument(r.getString("id")) else markerDetail(r)
+        when {
+            r.optString("kind") != "labSource" -> markerDetail(r)
+            r.has("agent") || AgentJobs.enabled(a) -> a.showConversation(r.getString("id"))
+            else -> a.assistant.focusDocument(r.getString("id"))
+        }
     }
 
     internal fun details(r: JSONObject) {

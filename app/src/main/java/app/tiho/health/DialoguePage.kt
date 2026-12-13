@@ -106,6 +106,7 @@ internal class DialoguePage(private val a: MainActivity, onClose: () -> Unit) :
         stop: () -> Unit,
         titleBar: String = a.getString(R.string.ui_conversation),
         onStopHint: String = a.getString(R.string.ui_only_on_this_device),
+        send: (() -> Unit)? = null,
         cancel: () -> Unit,
     ) =
         with(a) {
@@ -146,42 +147,27 @@ internal class DialoguePage(private val a: MainActivity, onClose: () -> Unit) :
                 }
             )
             val buttons = column().apply { gravity = Gravity.CENTER }
-            val finish =
+            if (send != null) {
+                buttons.addView(button(getString(R.string.send),true,send).apply {
+                    background = surface(Paper.pine,28)
+                    minHeight = dp(56)
+                },LinearLayout.LayoutParams(-1,-2))
+                buttons.addView(action(words("Остановить и прослушать","Stop and review"),R.drawable.ic_play,false,stop).apply {
+                    gravity = Gravity.CENTER
+                },LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(6) })
+            } else {
+                buttons.addView(button(getString(R.string.stop),true,stop),LinearLayout.LayoutParams(-1,-2))
+            }
+            buttons.addView(button(getString(R.string.cancel),false,cancel).apply {
+                background = surface(Color.TRANSPARENT,25)
+                setTextColor(Paper.ink)
+            },LinearLayout.LayoutParams(-2,-2))
+            val panes =
                 column().apply {
                     gravity = Gravity.CENTER
-                    background = surface(Color.TRANSPARENT, 26)
-                    contentDescription = getString(R.string.stop)
-                    isFocusable = true
-                    setOnClickListener { stop() }
-                    setPadding(dp(12), dp(8), dp(12), dp(6))
-                    val disc =
-                        FrameLayout(a).apply {
-                            background = bg(Paper.pine, 46)
-                            addView(
-                                View(a).apply { background = bg(Color.WHITE, 4) },
-                                FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER),
-                            )
-                        }
-                    addView(disc, LinearLayout.LayoutParams(dp(84), dp(84)))
-                    addView(
-                        heading(getString(R.string.stop), 21f).apply {
-                            gravity = Gravity.CENTER
-                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                            isAccessibilityHeading = false
-                        }
-                    )
+                    addView(primary,LinearLayout.LayoutParams(-1,-2))
+                    addView(buttons,LinearLayout.LayoutParams(minOf(dp(374),resources.displayMetrics.widthPixels-dp(68)).coerceAtLeast(dp(180)),-2))
                 }
-            buttons.addView(finish, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-            buttons.addView(
-                button(getString(R.string.cancel), false, cancel).apply {
-                    background = surface(Paper.page, 25, Paper.line)
-                    setPadding(dp(30), dp(8), dp(30), dp(8))
-                    setTextColor(Paper.ink)
-                },
-                LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(22) },
-            )
-            val panes =
-                AdaptiveColumns(a, primary, buttons).apply { gravity = Gravity.CENTER_VERTICAL }
             recording.addView(panes)
             display(titleBar, recording)
             window?.insetsController?.hide(android.view.WindowInsets.Type.ime())

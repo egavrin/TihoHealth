@@ -1,5 +1,7 @@
 """Small installed-app gate. Run from the checkout with a disposable SDK emulator."""
 import argparse
+from contextlib import nullcontext
+import agent_gate
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -49,7 +51,7 @@ class Emulator:
     def launch(self):
         result = self.shell("am", "start", "-W", "-n", ACTIVITY)
         require("Status: ok" in result, "Cannot start the installed activity")
-        self.find(("Today", "Сегодня"))
+        self.find(("Tiho", "Тихо"))
 
     def find(self, expected, *, contains=False, picker=False):
         end = time.monotonic() + 15
@@ -104,6 +106,7 @@ class Emulator:
             subprocess.run(["adb", "-s", self.serial, "shell", "-T", "content", "write", "--uri", uri],
                            input=guide.read_bytes(), timeout=30, check=True)
             self.tap(("Attach a file", "Прикрепить файл"))
+            self.tap(("Document or scan", "Документ или скан"))
             self.tap(name, picker=True)
             self.find(status)
             self.find(name)
@@ -155,8 +158,8 @@ class Emulator:
                 self.shell("am", "force-stop", APP)
                 self.launch()
                 self.find(question)
-                self.screenshot("attached-draft", ("Remove document from question · " + name,
-                                                    "Отвязать документ от вопроса · " + name))
+                self.screenshot("attached-draft", ("Remove attachment · " + name,
+                                                    "Убрать вложение · " + name))
             self.tap(("Send", "Отправить"))
             self.find(answer, contains=True)
             if i < 2:
@@ -170,7 +173,6 @@ class Emulator:
         self.launch()
         self.tap(("Timeline", "Лента"))
         self.tap("What should I bring")
-        self.tap(("Open in conversation", "Открыть в диалоге"))
         self.find("Bring the blue folder.", contains=True)
         self.screenshot("earlier-answer", ("Original · page 2 of 2", "Оригинал · стр. 2 из 2"))
         self.log("PASS local file, exact quotes, original pages, missing evidence and earlier turn after restart")
@@ -186,25 +188,10 @@ class Emulator:
         require(any(node.get("class") == "android.widget.EditText" for node in app_nodes),
                 "Could not inspect the visible composer")
         require(not any((node.get("content-desc") or "").startswith(
-            ("Remove document from question", "Отвязать документ от вопроса")) for node in app_nodes),
+            ("Remove attachment", "Убрать вложение")) for node in app_nodes),
             "A finished document question captured the next unrelated note after restart")
         self.log("PASS the finished file conversation does not capture a new note after restart")
-        self.tap(("Ask or leave a note", "Спросите или запишите"))
-        plan = "I need to book a routine visit"
-        self.shell("input", "text", plan.replace(" ", "%s"))
-        self.find(plan)
-        self.tap(("Send", "Отправить"))
-        self.tap(("Suggest reminders on Today", "Предлагать напоминания на «Сегодня»"))
-        self.tap(("Back", "Назад"))
-        self.tap(("Today", "Сегодня"))
-        self.find(("A reminder to book the visit?", "Напомнить записаться на приём?"))
-        self.tap(("Why now", "Почему сейчас"))
-        self.find(("There’s no reminder linked", "Связанного напоминания"), contains=True)
-        source = self.find(plan + " · ", contains=True)
-        label = source.get("text") or source.get("content-desc")
-        require(label.startswith(plan + " · ") and len(label) > len(plan) + 3, "Expected plan and source date")
-        self.screenshot("why-now", label)
-        self.log("PASS the user can inspect an opt-in suggestion without granting notification access")
+        agent_gate.suggestion(self)
 
     def large_cover(self, resize, density):
         previous = self.shell("settings", "get", "system", "font_scale")
@@ -212,14 +199,22 @@ class Emulator:
             resize(320, 720)
             self.shell("settings", "put", "system", "font_scale", "2.0")
             time.sleep(1)
-            self.tap("Сегодня")
+            self.tap("Назад")
             self.screenshot("russian-large", "Тихо")
             _, top, _, bottom = map(int, re.findall(r"\d+", self.find("Тихо").get("bounds")))
             height = round((bottom - top) * 160 / density)
             self.log(f"Russian Today at 320 dp and 200% text. Name height {height} dp")
             require(height <= 64, "Russian app name wrapped beside the four shortcuts")
-            for action in ("Диалог", "Документы", "Мои блюда", "Фото еды", "Записать голос", "Отправить"):
+            for action in ("Меню", "Прикрепить файл", "Записать голос", "Отправить"):
                 self.find(action)
+            self.tap("Прикрепить файл")
+            self.find("Сделать фото")
+            self.find("Документ или скан")
+            self.shell("input","keyevent","KEYCODE_BACK")
+            self.tap("Меню")
+            self.find("Документы")
+            self.find("Мои блюда")
+            self.shell("input","keyevent","KEYCODE_BACK")
             self.log("PASS Russian name, shortcuts and composer visible at 200%")
         finally:
             if previous == "null":
@@ -229,60 +224,24 @@ class Emulator:
             resize(380, 820)
 
     def languages(self, resize, density):
-        self.shell("input", "keyevent", "KEYCODE_BACK")
         for choice, language, history, origin, suffix in (
             ("Русский", "Язык · Русский", "Лента", "Диалог", "ru"),
             ("English", "Language · English", "Timeline", "Conversation", "en"),
         ):
+            self.tap(("Menu","Меню"))
             self.tap(("Settings", "Настройки"))
             self.tap(("Language · ", "Язык · "), contains=True)
             self.tap(choice)
             self.find(language)
             self.tap(history)
             self.find("I need to book a routine visit")
-            self.screenshot("language-" + suffix, origin)
+            self.find(origin,contains=True)
+            self.screenshot("language-" + suffix, history)
             if suffix == "ru":
                 self.large_cover(resize, density)
+            else:
+                self.tap("Back")
         self.log("PASS translated provenance, unchanged user words, no second welcome")
-
-    def changed_plans(self):
-        self.tap("Today")
-        booking, test = "A reminder to book the visit?", "A reminder to follow up?"
-
-        def send(words):
-            self.tap("Ask or leave a note")
-            self.shell("input", "text", words.replace(" ", "%s"))
-            self.find(words)
-            self.tap("Send")
-            self.find("Saved on this device")
-            self.tap("Back")
-            self.tap("Today")
-
-        def no_hint(name):
-            self.screenshot(name, "Ask or leave a note")
-            raw = self.adb("exec-out", "uiautomator", "dump", "/dev/tty")
-            tree = ET.fromstring(raw.split(b"</hierarchy>")[0] + b"</hierarchy>")
-            labels = [node.get("text") for node in tree.iter("node") if node.get("package") == APP]
-            require("Today" in labels, "Expected Today")
-            require(booking not in labels and test not in labels, f"Stale hint in {name}")
-            self.log("PASS no obsolete booking or test suggestion in " + name)
-
-        self.find(booking)
-        send("I booked a hotel")
-        self.find(booking)
-        send("My doctor ordered a blood test")
-        self.find(test)
-        send("I no longer need to take the blood test")
-        self.find(booking)
-        send("I no longer plan to book a routine visit")
-        no_hint("changed-plan")
-        self.shell("am", "force-stop", APP)
-        self.launch()
-        no_hint("changed-plan-restarted")
-        self.tap("Timeline")
-        self.find("I no longer plan to book a routine visit")
-        self.find("I no longer need to take the blood test")
-        self.log("PASS independent changes of mind and original statements kept")
 
     def journey(self, extended):
         # Use physical densities so that 380dp and 800dp are repeatable across AVD profiles.
@@ -333,6 +292,7 @@ class Emulator:
             self.find(NOTE)
             self.tap(("Send", "Отправить"))
             self.find(("Saved on this device", "Сохранено на телефоне"))
+            self.find(("Menu", "Меню"))
             self.screenshot("committed", NOTE)
             self.tap(("Undo", "Отменить"))
             self.find(NOTE)
@@ -341,13 +301,22 @@ class Emulator:
             self.launch()
             self.find(NOTE)
             self.tap(("Send", "Отправить"))
-            self.tap(("Back", "Назад"))
+            self.find(("Menu", "Меню"))
             self.tap(("Timeline", "Лента"))
             self.screenshot("returned", NOTE)
             self.shell("am", "force-stop", APP)
             self.launch()
             self.tap(("Timeline", "Лента"))
             self.screenshot("restarted", NOTE)
+            self.tap(("Ask or leave a note", "Спросите или запишите"))
+            self.shell("input", "text", "BlueUmbrella")
+            self.tap(("Send", "Отправить"))
+            self.find("BlueUmbrella")
+            self.find(NOTE)
+            self.tap(("Back", "Назад"))
+            self.find(("Timeline", "Лента"))
+            self.screenshot("back-to-source", "BlueUmbrella")
+            self.log("PASS one conversation shows two turns and returns to the original list")
             self.log("PASS keyless send, resize, draft recovery, undo, restart and timeline retrieval")
             if extended:
                 self.guide()
@@ -363,7 +332,10 @@ class Emulator:
                 self.find("Bring the blue folder.", contains=True)
                 self.suggestion()
                 self.languages(resize, density)
-                self.changed_plans()
+                agent_gate.changed_plans(self)
+                agent_gate.recover(self)
+                agent_gate.choices(self)
+                agent_gate.routine(self)
                 self.illustrated_cover()
         finally:
             self.shell("wm", "size", override.group(1) if override else "reset")
@@ -372,7 +344,7 @@ class Emulator:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--extended", action="store_true", help="Also exercise the system PDF picker and local suggestion")
+    parser.add_argument("--extended", action="store_true", help="Also test the PDF picker, languages and isolated provider decisions")
     args = parser.parse_args()
     name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     output = ROOT / "build" / "smoke" / name
@@ -392,7 +364,8 @@ def main():
         log("Physical device, providers and live OpenAI: NOT RUN in this gate")
         device.ready()
         cmd = (["gradlew.bat"] if os.name == "nt" else ["bash", "gradlew"]) + [
-            "--no-daemon", "-I", "qa/smoke.gradle", ":app:assembleDebug"
+            "--no-daemon", "-I", "qa/study.gradle" if args.extended else "qa/smoke.gradle",
+            *(["-PtihoContract=installed"] if args.extended else []), ":app:assembleDebug"
         ]
         log(" ".join(cmd))
         with (output / "gradle.log").open("wb") as f:
@@ -407,7 +380,8 @@ def main():
         result = device.adb("install", "--no-incremental", str(apk))
         require(b"Success" in result, "Install failed")
         try:
-            device.journey(args.extended)
+            with (agent_gate.study(device) if args.extended else nullcontext()):
+                device.journey(args.extended)
         finally:
             require(b"Success" in device.adb("uninstall", APP), "Smoke cleanup failed")
     except Exception as error:

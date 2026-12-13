@@ -164,7 +164,14 @@ internal object DocumentQueue {
         return true
     }
 
-    fun start(c: Context, id: String, policy: String) {
+    fun allowsSummary(c: Context, id: String, ticket: String): Boolean {
+        val p = jobs(c)
+        return AgentJobs.documents(c) && mode(c) == AUTO &&
+            p.getString("$id.token",null) == ticket &&
+            p.getString("$id.summary",null) == AgentJobs.epoch(c)
+    }
+
+    fun start(c: Context, id: String, policy: String, summary: Boolean = false) {
         if (policy == SAVE) return
         if (phase(c, id).running) return
         val task =
@@ -179,6 +186,7 @@ internal object DocumentQueue {
                     .putString("$id.token", task.id.toString())
                     .putString("$id.phase", ReviewPhase.QUEUED.name)
                     .putString("$id.policy", policy)
+                    .putString("$id.summary", if (summary) AgentJobs.epoch(c) else null)
                     .remove("$id.paid")
                     .commit()
             )
@@ -216,13 +224,13 @@ internal object DocumentQueue {
                     origin in prefs.getStringSet("documentOrigins", emptySet()).orEmpty() -> LEGACY
                 else -> LOCAL
             }
-        start(c, id, chosen)
+        start(c, id, chosen,summary = chosen == AUTO && AgentJobs.documents(c))
     }
 
     fun stop(c: Context, id: String, delete: Boolean = false) {
         synchronized(lock) {
             if (!delete && !phase(c, id).running) return
-            val edit = jobs(c).edit().remove("$id.token").remove("$id.paid").remove("$id.policy")
+            val edit = jobs(c).edit().remove("$id.summary").remove("$id.token").remove("$id.paid").remove("$id.policy")
             if (delete) {
                 edit.remove("$id.phase")
                 runCatching { file(c, id).delete() }

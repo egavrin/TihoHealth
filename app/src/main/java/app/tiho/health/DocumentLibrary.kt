@@ -10,6 +10,7 @@ import android.widget.*
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.combine
 import org.json.JSONObject
 
 /** Files, measurements and their source pages share one local search field. */
@@ -48,7 +49,9 @@ internal class DocumentLibrary(
     private var job: Job? = null
     private var terms = emptyList<String>()
     private val docs get() =
-        files.map { r ->
+        a.store.records().associateBy { it.getString("id") }.let { current ->
+        files.mapNotNull { prior ->
+            val r = current[prior.getString("id")] ?: return@mapNotNull null
             val mime =
                 when (r.optString("mime")) {
                     "application/pdf" -> "PDF"
@@ -64,11 +67,14 @@ internal class DocumentLibrary(
             Item(
                 r,
                 a.getString(R.string.ui_1_s_added, mime) + a.dateLabel(r.optString("date")),
-                name,
-                listOf(DocumentQueue.phase(a,r.getString("id")).label(a),summary).filter { it.isNotBlank() }.joinToString(" · "),
+                r.optJSONObject("agent")?.optString("title")?.takeIf(String::isNotBlank) ?: name,
+                listOf(r.optJSONObject("agent")?.optString("detail").orEmpty().ifBlank {
+                    DocumentQueue.phase(a,r.getString("id")).label(a)
+                },summary,if (r.has("agent")) name else "").filter { it.isNotBlank() }.joinToString(" · "),
                 index = listOf(name, mime, r.optString("date"), a.dateLabel(r.optString("date")),
-                    r.optString("source"), a.sourceLabel(r), r.optString("originLabel"),summary).joinToString(" "),
+                    r.optString("source"), a.sourceLabel(r), r.optString("originLabel"),summary,r.optString("reply")).joinToString(" "),
             )
+        }
         }
     private val values =
         markers.map { r ->
@@ -330,8 +336,8 @@ internal class DocumentLibrary(
             select(!valuesFirst && (docs.isNotEmpty() || values.isEmpty()))
             val dialog = reader(getString(R.string.documents), panel)
             val updates = a.lifecycleScope.launch {
-                var last = DocumentQueue.updates.value
-                DocumentQueue.updates.collect { version ->
+                var last = DocumentQueue.updates.value to AgentJobs.updates.value
+                DocumentQueue.updates.combine(AgentJobs.updates) { d, j -> d to j }.collect { version ->
                     if (last != version && entry.text.isBlank() && showFiles) list.submit(docs)
                     last = version
                 }

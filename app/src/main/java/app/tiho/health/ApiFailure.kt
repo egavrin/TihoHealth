@@ -10,6 +10,7 @@ class ApiFailure(status: Int, code: String, detail: String) : Exception() {
             detail.contains("missing scopes", true) ||
             detail.contains("insufficient permissions", true)
     val canProbe = !region && (status == 401 || status == 403) && scope
+    val isAccessError = status in setOf(401,403,404,429)
     override val message =
         "OpenAI · HTTP $status\n" +
             when {

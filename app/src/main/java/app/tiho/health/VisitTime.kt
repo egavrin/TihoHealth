@@ -121,6 +121,7 @@ internal class VisitTimeEditor(
     private val original = existing?.let(VisitTime::instant)
     private var time =
         original?.atZone(ZoneId.systemDefault())?.toLocalTime()?.withSecond(0)?.withNano(0)
+            ?: existing?.optString("plannedTime")?.takeIf { it.isNotBlank() }?.let(LocalTime::parse)
     private var lead = existing?.let(VisitTime::lead) ?: 60
     private var off = existing?.optBoolean("reminderOff") == true
     private val region = a.column()

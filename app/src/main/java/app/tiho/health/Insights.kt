@@ -219,7 +219,9 @@ object Insights {
 
     fun show(a: MainActivity, days: Int = 30, visibleOnly: Boolean = false): Unit =
         with(a) {
-            val rows = store.records().filter { !visibleOnly || enabled(domain(it)) }
+            val rows = JournalContext.visibleMetrics(a,store.records()).filter {
+                !visibleOnly || enabled(domain(it))
+            }
             val data = DaySeries(rows, days)
             val today = data.today
             val c = column().apply { setPadding(dp(18), dp(4), dp(18), dp(16)) }
@@ -231,28 +233,26 @@ object Insights {
                     .create()
             val period = row()
             for (n in listOf(7, 30, 90)) period.addView(
-                button(a.getString(R.string.ui_1_s_days, n), days == n) {
+                button(if (resources.configuration.fontScale>1.35f) n.toString() else a.getString(R.string.ui_1_s_days, n), days == n) {
                     dialog.dismiss()
                     show(a, n, visibleOnly)
-                },
+                }.apply { contentDescription = a.getString(R.string.ui_1_s_days,n) },
                 LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) },
             )
             c.addView(period)
             c.addView(text(a.getString(R.string.ui_averages_for) + data.period(), 15f, muted, true))
             val series = data.populated()
             if (series.isEmpty()) c.addView(text(data.summary()))
-            for (group in series.chunked(2)) {
-                val panels =
-                    if (group.size == 1) tile(a, group.first())
-                    else
-                        AdaptiveColumns(
-                            a,
-                            tile(a, group[0]),
-                            tile(a, group[1]),
-                            minWidthDp = 344,
-                            maxScale = 1.2f,
-                        )
-                c.addView(panels, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            for (entry in series) {
+                rule(c,14,8)
+                val row = if (days==7) column().apply {
+                    addView(weekPlot(entry))
+                    if (entry.enough) addView(text(entry.caption(),15f,Paper.muted))
+                    addView(action(words("По дням и источникам","Days and sources"), R.drawable.ic_pulse) {
+                        openMetric(a,entry)
+                    })
+                } else tile(a,entry)
+                c.addView(row)
             }
             val activity =
                 rows
@@ -264,23 +264,16 @@ object Insights {
                     .distinct()
             if (activity.isNotEmpty() && series.isNotEmpty())
                 c.addView(text(a.getString(R.string.ui_days_with_activity_1_s, activity.size), 16f, bold = true))
-            if(series.isNotEmpty()) {
-            c.addView(button(a.getString(R.string.ui_personal_patterns_2)) { relations(a, data) })
-            c.addView(
-                text(
-                    a.getString(R.string.ui_tap_a_value_for_dates_and),
-                    13f,
-                    muted,
-                )
-            )
-            c.addView(
-                text(
-                    a.getString(R.string.ui_a_comparison_needs_three_recorded_days),
-                    13f,
-                    muted,
-                )
-            )
-
+            if (series.isNotEmpty()) {
+                if (series.size>1)
+                    c.addView(action(a.getString(R.string.ui_personal_patterns_2),R.drawable.ic_book) { relations(a,data) })
+                c.addView(action(words("Как читать график","How to read the chart"),R.drawable.ic_dots) {
+                    AlertDialog.Builder(a).setTitle(words("Как устроен график","Reading the chart"))
+                        .setMessage(a.getString(R.string.ui_tap_a_value_for_dates_and) + "\n\n" +
+                            a.getString(R.string.ui_a_comparison_needs_three_recorded_days))
+                        .setPositiveButton(R.string.ui_close,null).show()
+                })
+                rule(c)
             }
             if (!visibleOnly || enabled("mind")) {
                 c.addView(text(a.getString(R.string.ui_how_do_you_feel), 19f, bold = true))
@@ -293,17 +286,16 @@ object Insights {
                         }
                     for (n in 1..5) r.addView(
                         button(n.toString(), last?.optInt("value") == n) {
-                                store.put(
-                                    (last ?: JSONObject())
-                                        .put("kind", kind)
-                                        .put("title", kindLabel(kind))
-                                        .put("value", n)
-                                        .put("unit", "/ 5")
-                                        .put("source", a.getString(R.string.ui_self_report))
-                                )
+                                val entry = JSONObject().put("kind",kind).put("title",kindLabel(kind))
+                                    .put("value",n).put("unit","/ 5").put("source",a.getString(R.string.ui_self_report))
+                                    .put("sentAt",java.time.Instant.now().toString())
+                                    .put("captureId",java.util.UUID.randomUUID().toString())
+                                store.put(entry)
                                 dialog.dismiss()
-                                refresh()
-                                show(a, days, visibleOnly)
+                                showConversation(entry.getString("id"))
+                                offerUndo(kindLabel(kind) + " · $n/5 · " + feedTime(entry)) {
+                                    store.undoCapture(listOf(entry))
+                                }
                             }
                             .apply { contentDescription = a.getString(R.string.ui_1_s_2_s_out_of, kindLabel(kind),n) },
                         LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) },

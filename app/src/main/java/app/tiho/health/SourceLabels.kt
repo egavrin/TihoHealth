@@ -43,7 +43,12 @@ internal class SourceLabels(private val context: Context) {
         ids.associate { other.getString(it) to context.getString(it) }
     }
 
-    operator fun invoke(row: JSONObject) = invoke(row.optString("source"))
+    operator fun invoke(row: JSONObject): String {
+        if (row.optString("id").startsWith("hc-"))
+            return if (row.optBoolean("userEdited")) context.getString(R.string.ui_edited_by_me) + " · Health Connect"
+            else "Health Connect"
+        return invoke(row.optString("source"))
+    }
 
     operator fun invoke(label: String) = labels[label] ?: label
 }

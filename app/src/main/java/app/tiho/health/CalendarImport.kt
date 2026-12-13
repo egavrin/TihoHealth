@@ -33,17 +33,6 @@ internal object CalendarImport {
         return sources
     }
 
-    // Deliberately narrow: the app cannot determine a medical visit from an arbitrary event.
-    private val visitWords =
-        Regex(
-            "(?iu)(?<![\\p{L}])(?:врач\\p{L}*|доктор\\p{L}*|стоматолог\\p{L}*|дантист\\p{L}*|клиник\\p{L}*|поликлиник\\p{L}*|" +
-                "медцентр|медицинский осмотр|при[её]м\\s+у\\s+врача|" +
-                "терапевт\\p{L}*|педиатр\\p{L}*|гинеколог\\p{L}*|кардиолог\\p{L}*|невролог\\p{L}*|эндокринолог\\p{L}*|" +
-                "дерматолог\\p{L}*|офтальмолог\\p{L}*|лор[ау]?|узи|мрт|кт|анализы|" +
-                "doctor|dentist|clinic|hospital|physician|therapist|pediatrician|" +
-                "cardiologist|dermatologist|radiology|ultrasound|mri)(?![\\p{L}])"
-        )
-
     data class Visit(
         val key: String,
         val sourceId: Long,
@@ -54,6 +43,8 @@ internal object CalendarImport {
         val allDay: Boolean,
         val occurrence: Long?,
         val series: Long,
+        val inferred: Boolean = false,
+        val end: Long = begin,
     ) {
         fun record(id: String): JSONObject {
             val r =
@@ -64,6 +55,7 @@ internal object CalendarImport {
                     .put("state", "planned")
                     .put("calendarKey", key)
                     .put("calendarSourceId", sourceId)
+                    .put("calendarInferred",inferred)
                     .put("source", localText("Календарь","Calendar"))
             VisitTime.write(r, if (allDay) null else Instant.ofEpochMilli(begin), day)
             return r
@@ -121,6 +113,7 @@ internal object CalendarImport {
                     CalendarContract.Events.RDATE,
                     CalendarContract.Events.ORIGINAL_ID,
                     CalendarContract.Events.ORIGINAL_INSTANCE_TIME,
+                    CalendarContract.Instances.END,
                 ),
                 "${CalendarContract.Instances.CALENDAR_ID} IN (${ids.joinToString(",") { "?" }}) AND ${CalendarContract.Instances.VISIBLE}=1",
                 ids.map(Long::toString).toTypedArray(),
@@ -134,7 +127,6 @@ internal object CalendarImport {
                     )
                         continue
                     val title = cursor.getString(1)?.trim().orEmpty()
-                    if (!visitWords.containsMatchIn(title)) continue
                     val begin = cursor.getLong(2)
                     val allDay = cursor.getInt(6) != 0
                     val date =
@@ -168,6 +160,7 @@ internal object CalendarImport {
                                 allDay,
                                 occurrence,
                                 series,
+                                end=cursor.getLong(11),
                             )
                 }
             } ?: error("Календарь недоступен")
