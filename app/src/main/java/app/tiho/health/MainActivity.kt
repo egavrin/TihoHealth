@@ -16,7 +16,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.view.isEmpty
-import androidx.core.view.doOnNextLayout
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
@@ -120,6 +119,7 @@ class MainActivity : ComponentActivity() {
     private val pale = Paper.faint
     private var dock: JournalDock? = null
     private var pageScroll: ScrollView? = null
+    private var journalViewport: JournalViewport? = null
     private var previousPage = -1
     private val offsets = IntArray(4)
     internal val timelinePosition = TimelinePosition()
@@ -305,24 +305,8 @@ class MainActivity : ComponentActivity() {
 
     /** Reflow only the history. Keep the same entry in view across a fold or worker update. */
     private fun refreshJournal() {
-        if (page != 0 || welcoming || !::body.isInitialized) return
-        val scroller = pageScroll ?: return
-        val follow = atEnd
-        val y = scroller.scrollY
-        val anchor = if (follow) null else (0 until body.childCount).asSequence()
-            .map(body::getChildAt).firstOrNull { it.tag is String && it.bottom > y + dp(24) }
-        val id = anchor?.tag as? String
-        val delta = y - (anchor?.top ?: 0)
-        val content = body
-        content.removeAllViews()
-        feed.render(content,id)
-        content.doOnNextLayout {
-            if (scroller === pageScroll) {
-                val restored = id?.let { content.findViewWithTag<View>(it) }
-                val target = if (restored == null) y else restored.top + delta.coerceAtMost(restored.height/2)
-                scroller.scrollTo(0,if (follow) content.height else target)
-            }
-        }
+        if (page != 0 || welcoming) return
+        journalViewport?.reflow { selected -> feed.render(body, selected) }
     }
 
     override fun onResume() {
@@ -669,6 +653,7 @@ class MainActivity : ComponentActivity() {
                     clipToPadding = false
                     addView(body)
                 }
+        journalViewport = null
         pageScroll = scroller
         root.addView(scroller ?: body, LinearLayout.LayoutParams(-1, 0, 1f))
         when (page) {
@@ -695,25 +680,10 @@ class MainActivity : ComponentActivity() {
         root.addView(controls)
         val offset = offsets[page]
         if (page == 0 && !welcoming && scroller != null) {
-            val wanted = reveal
+            journalViewport = JournalViewport(scroller, body, dp(8), reveal, atEnd, offset) { follow ->
+                if (scroller === pageScroll) atEnd = follow
+            }
             reveal = null
-            val content = body
-            val follow = atEnd
-            scroller.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                if (atEnd && scroller === pageScroll) scroller.scrollTo(0, content.height)
-            }
-            scroller.post {
-                if (scroller !== pageScroll) return@post
-                val item = wanted?.let { content.findViewWithTag<View>(it) }
-                scroller.scrollTo(0, when {
-                    item != null && item !== content.getChildAt(content.childCount - 1) -> item.top - dp(8)
-                    follow -> content.height
-                    else -> offset
-                })
-                fun position() { atEnd = scroller.scrollY + scroller.height >= content.height - dp(24) }
-                position()
-                scroller.setOnScrollChangeListener { _, _, _, _, _ -> position() }
-            }
         } else if (offset > 0 && !(page == 0 && welcoming)) scroller?.post { scroller.scrollTo(0, offset) }
         if (restoreEditor) controls.focusEditor()
         restoreEditor = false
