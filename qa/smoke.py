@@ -315,6 +315,10 @@ class Emulator:
             self.find(NOTE)
             self.tap(("Back", "Назад"))
             self.find(("Timeline", "Лента"))
+            labels = agent_gate.visible(self)
+            require(sum(label in ("Timeline", "Лента") for label in labels) == 1,
+                    "Search needs a single heading, leaving room for results")
+            self.find(("Add manually", "Добавить вручную"))
             self.screenshot("back-to-source", "BlueUmbrella")
             self.log("PASS one conversation shows two turns and returns to the original list")
             self.log("PASS keyless send, resize, draft recovery, undo, restart and timeline retrieval")

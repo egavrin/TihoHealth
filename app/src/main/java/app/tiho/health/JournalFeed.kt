@@ -18,7 +18,7 @@ internal fun MainActivity.journalHeader(back: Boolean, welcome: Boolean, searchi
     val top = row()
     top.setPadding(dp(if (back) 4 else 18), dp(4), dp(9), dp(4))
     if (back) top.addView(iconAction(getString(R.string.back), R.drawable.ic_return, goBack))
-    top.addView(ImageView(this).apply {
+    if (!searching) top.addView(ImageView(this).apply {
         setImageResource(R.drawable.ic_sun)
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }, LinearLayout.LayoutParams(dp(if (back) 25 else 32), dp(30)))
@@ -29,7 +29,8 @@ internal fun MainActivity.journalHeader(back: Boolean, welcome: Boolean, searchi
         setAutoSizeTextTypeUniformWithPresetSizes(intArrayOf(15, 17, 19, 21, 23, 25, 28), android.util.TypedValue.COMPLEX_UNIT_SP)
     }, LinearLayout.LayoutParams(0, dp(48), 1f))
     if (welcome && resources.configuration.fontScale <= 1.32f) top.addView(languageRow(compact = true), LinearLayout.LayoutParams(-2, -2))
-    else if (!welcome && !searching) top.addView(iconAction(words("Поиск по журналу","Search journal"), R.drawable.ic_search) { goToTimeline() })
+    else if (searching) top.addView(iconAction(getString(R.string.ui_add_manually), R.drawable.ic_plus) { chooseEntry() })
+    else if (!welcome) top.addView(iconAction(words("Поиск по журналу","Search journal"), R.drawable.ic_search) { goToTimeline() })
     top.addView(iconAction(words("Меню", "Menu"), R.drawable.ic_menu) { journalMenu() })
     return top
 }
@@ -106,7 +107,6 @@ internal fun MainActivity.feedTime(record: JSONObject): String =
             .atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
     }.getOrDefault("")
 
-/** One ordered history of originals, independent of which surface created a message. */
 /** 0.11 stored a separate, editable review. Recover it without replaying or classifying the message. */
 private fun MainActivity.previousDraft(body: LinearLayout) {
     val prefs = AgentJobs.prefs(this)

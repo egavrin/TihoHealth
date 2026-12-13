@@ -745,13 +745,6 @@ class MainActivity : ComponentActivity() {
         }
 
     private fun timeline() {
-        val title = row()
-        title.addView(heading(getString(R.string.timeline), 35f), LinearLayout.LayoutParams(0, -2, 1f))
-        title.addView(
-            iconAction(getString(R.string.ui_add_manually), R.drawable.ic_plus) { chooseEntry() }
-                .apply { background = surface(Paper.faint, 24) }
-        )
-        body.addView(title)
         val records =
             store
                 .records()
@@ -761,7 +754,6 @@ class MainActivity : ComponentActivity() {
                         .thenByDescending { it.optString("modifiedAt") }
                 )
         if (records.isEmpty()) {
-            rule(body, 16, 12)
             val empty = column()
             empty.addView(heading(getString(R.string.ui_your_entries_will_appear_here), 24f))
             empty.addView(

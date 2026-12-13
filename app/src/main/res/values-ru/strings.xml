@@ -23,15 +23,12 @@
     <string name="system_language">Системный</string>
     <string name="connect_ai">Подключить ИИ</string>
     <string name="welcome_local">Начать без ИИ</string>
-    <string name="welcome_title">Что хочется запомнить?</string>
-    <string name="welcome_body">Пишите или говорите даже без сети. С OpenAI можно расшифровать голос и прочитать скан.</string>
     <string name="welcome_repeat">Повторить знакомство</string>
     <string name="saved_audio">Голосовая заметка</string>
     <string name="documents">Документы</string>
     <string name="skills">Другие действия</string>
     <string name="stop">Остановить</string>
     <string name="retry">Повторить</string>
-    <string name="privacy">ИИ и приватность</string>
     <string name="ask_file">Спросить о документе</string>
     <string name="open_original">Открыть оригинал</string>
     <string name="no_mic">Микрофон выключен. Можно написать текст или разрешить доступ в настройках Android.</string>

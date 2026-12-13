@@ -23,15 +23,12 @@
     <string name="system_language">System</string>
     <string name="connect_ai">Connect AI</string>
     <string name="welcome_local">Start without AI</string>
-    <string name="welcome_title">What would you like to remember?</string>
-    <string name="welcome_body">Type or record a note below, even offline. OpenAI can transcribe audio and read scans.</string>
     <string name="welcome_repeat">Show welcome again</string>
     <string name="saved_audio">Voice note</string>
     <string name="documents">Documents</string>
     <string name="skills">More actions</string>
     <string name="stop">Stop</string>
     <string name="retry">Try again</string>
-    <string name="privacy">AI and privacy</string>
     <string name="ask_file">Ask about this document</string>
     <string name="open_original">Open original</string>
     <string name="no_mic">Microphone access is off. Type instead or allow it in Android settings.</string>
