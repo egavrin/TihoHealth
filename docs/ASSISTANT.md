@@ -43,4 +43,8 @@ Select **Why now** to open the original. An offer can be edited, dismissed or pa
 
 A request to remember something offers an exact quote from your message. Confirm the quote before it enters **Memory**. Review, correct or remove it there. Sending preferences is a separate choice. A preference is never extracted from an imported document. A previously saved response may still contain a historical reference after you change a preference. Delete that exchange separately if needed.
 
+## Meals
+
+Open **Menu → My meals** to find saved food. A plain note or image can stay local. With replies enabled, a photo sent from the journal may return a meal name and an approximate range. Compare the [portion example](screens/conversation/food.webp) with the original. Open the entry to correct it. A known package code can link the same meal again. A code on its own supplies no nutritional values. A plan to repeat a meal is kept apart from today's consumption.
+
 [Sources](SOURCES.md) · [Documents](LABS.md) · [Journey matrix](JOURNEYS.md) · [Private reporting](../SECURITY.md)

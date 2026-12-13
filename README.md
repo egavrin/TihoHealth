@@ -1,40 +1,37 @@
 # Tiho · Тихо
 
-A private life journal for Android. Leave a voice note, find the page you need for a visit and decide what deserves a reminder.
+A private journal for Android. Write a thought, speak or share a document. Come back to the original, ask a follow-up or turn an idea into a reminder.
 
-**[Download for Android](https://github.com/egavrin/TihoHealth/releases/latest)** · Android 16 or later · English and Russian · [По-русски](README.ru.md)
+**[Install the stable APK](https://github.com/egavrin/TihoHealth/releases/latest)** · Android 16 and later · English and Russian · [По-русски](README.ru.md)
 
-[Watch 56 seconds of the app](https://github.com/egavrin/TihoHealth/releases/download/v0.11.0/Tiho-trailer.mp4) · [Download the offline demo](https://github.com/egavrin/TihoHealth/releases/download/v0.11.0/Tiho-demo.html) · [How the demo works](docs/demo/README.md)
+## A minute with the 0.12 candidate
+
+[Watch the 58-second film](docs/demo/Tiho-0.12.mp4) · [Try the offline demo](docs/demo/conversation.html) · [How to open it](docs/demo/README.md) · [Captions](docs/demo/Tiho-0.12.vtt)
 
 <p>
-  <img src="docs/screens/log/voice-draft.png" width="31%" alt="A three-second clip and an editable transcript about booking a visit, ready to send">
-  <img src="docs/screens/log/suggestion.png" width="31%" alt="Today offers a time picker, the dated original message, Why now and Dismiss">
-  <img src="docs/screens/log/citation.png" width="31%" alt="The answer quotes the blue folder instruction and offers the original on page 2">
+  <img src="docs/screens/conversation/voice.webp" width="31%" alt="Record a voice note, then send it directly or stop and listen">
+  <img src="docs/screens/conversation/reminder.webp" width="31%" alt="Check the time and the source of a proposed reminder before saving">
+  <img src="docs/screens/conversation/guide.webp" width="31%" alt="The guide summary links to its original and offers a follow-up">
 </p>
 
-*Android 16 emulator, Tiho 0.11, fictional records. The video shows the installed app. The browser demo uses sample audio and pages, runs offline and uploads nothing.*
+*Installed Android emulator builds with fictional data. The film uses a synthetic voice and real screen recordings. The interactive demo uses sample screens, runs offline and makes no changes. Download the raw HTML file and open it locally. The latest published version at review time was [0.11.0](https://github.com/egavrin/TihoHealth/releases/tag/v0.11.0). The changes below are in the 0.12 candidate.*
 
-## Try it in a minute
+1. **Leave a thought.** Choose **Start without AI**. Tap the field, write “Meet at the river gate” and send. Search the journal for “river”. Tap the mic to record, stop to review, or send the recording directly. The original stays available.
+2. **Find the source.** Share the [sample guide](qa/samples/harbor.pdf) from Android or attach it with the paperclip. Ask about the document with “What should I bring?” and open the blue folder instruction on page 2. Local text search works without an API key.
+3. **Decide what needs doing.** Tap the date to see plans, waiting items and recent changes. If you enable replies, try “Remind me tomorrow at nine to call the clinic”. Check the proposed time, edit it or dismiss it. Only approving an action creates a reminder.
 
-1. Download **Tiho-0.11.0.apk** from the release. For an update, install over your copy. Uninstalling erases local data.
-2. Choose **Start without AI**. Tap **Ask or leave a note** on any main screen. Type “I need to book a routine visit” and tap **Send**. Go back to **Timeline** to find the original. You can also record, replay and keep audio without a key.
-3. To get a follow-up, choose **Suggest reminders on Today** under that note. **Why now** shows your words and their date. Only you choose whether to set a time.
-4. Attach the [sample PDF](qa/samples/harbor.pdf) with the paperclip. Choose **Ask about this document** and send “What should I bring?”. Tap the source to check page 2.
+<img src="docs/screens/conversation/source.webp" width="720" alt="The expanded view pairs the answer with page two of the actual fictional guide">
 
-<img src="docs/screens/log/source-wide.png" width="680" alt="On an expanded Android window the quote appears beside the original page, which says to bring the blue folder">
+## Privacy and control
 
-*The same question with room to read the original. [How Tiho handles PDFs and scans](docs/LABS.md).*
+Notes, audio, [documents](docs/LABS.md), meals, [visit preparation](docs/CARE.md), search and manual reminders work without an account. Connect [Calendar and Health Connect](docs/SOURCES.md) independently. Missing readings stay missing. Switch languages in Settings at any time.
 
-## Your data and your choices
+**OpenAI is optional and billed to your project.** Read the disclosure under **Settings → Connect AI** before enabling replies. Send can include recent conversation context and open plans. Review memory separately. New files, calendar titles and routine information have separate controls. [Exactly what may leave the device](docs/ASSISTANT.md#what-can-leave-the-device) · [Key safety](https://help.openai.com/en/articles/8304786-keeping-your-openai-account-secure).
 
-The journal, [meals](docs/ASSISTANT.md#meals), [visit preparation](docs/CARE.md), reminders, text PDFs and weekly summaries work on your phone without an account. [Calendar and Health Connect](docs/SOURCES.md) refresh separately after you connect them. Missing days stay visible.
-
-**Optional OpenAI access** uses your own paid API key. Open **Settings → Connect AI**. On a fresh setup, eligible new scans can go to OpenAI automatically. To keep them local, choose **Document review → Read on this device**. Transcription on Stop, meal photo analysis, cloud questions and including preferences have separate controls. [What each request sends](docs/ASSISTANT.md#optional-openai-use) · [Protect your key](https://help.openai.com/en/articles/8304786-keeping-your-openai-account-secure).
-
-Check extracted text, dates and numbers against the original. Tiho cannot diagnose a condition or guarantee a time-critical alert. Exported ZIP files are readable and have no full restore function. Keep them private.
+Check suggestions, dates and readings against their sources. Tiho cannot diagnose a condition or guarantee a time-critical alarm. Keep exported ZIPs private. They are readable and cannot fully restore an installation. Install signed updates over your existing copy. Uninstalling deletes local data.
 
 ## Project
 
-[Build and test](CONTRIBUTING.md) · [Verification](docs/VERIFICATION-0.11.md) · [Design](docs/DESIGN.md) · [Backlog](docs/BACKLOG.md) · [Releases](docs/RELEASE.md) · [Security](SECURITY.md) · [Apache-2.0](LICENSE)
+[Build and test](CONTRIBUTING.md) · [Journeys](docs/JOURNEYS.md) · [Installed evidence and limits](docs/VERIFICATION-0.12.md) · [Design studies](docs/DESIGN.md) · [Backlog](docs/BACKLOG.md) · [Releases](docs/RELEASE.md) · [Security](SECURITY.md) · [Apache-2.0](LICENSE)
 
-[Alphy](https://github.com/egavrin/Alphy) informed parts of the composer, key and update flows. Tiho is an independent native Android app. For older devices the [0.1.1 archive](https://github.com/egavrin/TihoHealth/releases/tag/v0.1.1) is unmaintained.
+Tiho is an independent native Android app. [Alphy](https://github.com/egavrin/Alphy) informed the composer, key and update flows. The [0.1.1 archive](https://github.com/egavrin/TihoHealth/releases/tag/v0.1.1) for older devices is unmaintained.
