@@ -7,7 +7,6 @@ import android.view.Gravity
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.Switch
 import androidx.core.widget.doAfterTextChanged
 
 internal val Context.russian
@@ -35,9 +34,8 @@ internal class MessageBar(
         a.iconAction(a.getString(R.string.talk), R.drawable.ic_talk) { desk.startVoice() }
     private val send =
         a.iconAction(a.getString(R.string.send), R.drawable.ic_send) {
-            if (isAttachedToWindow && (editor.text.isNotBlank() || desk.hasVoiceDraft())) {
-                val approved = questionChoice.visibility == VISIBLE && questionChoice.isChecked
-                desk.submit(editor.text.toString(), online = approved)
+            if (isAttachedToWindow && (editor.text.isNotBlank() || desk.hasVoiceDraft() || desk.hasPhotoDraft())) {
+                desk.submit(editor.text.toString())
             }
         }
     val linkedFile =
@@ -51,19 +49,6 @@ internal class MessageBar(
                 ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
                 visibility = GONE
             }
-
-    val questionChoice =
-        Switch(a).apply {
-            visibility = GONE
-            minHeight = a.dp(48)
-            setPadding(a.dp(11), 0, a.dp(10), 0)
-            switchPadding = a.dp(8)
-            setTextColor(Paper.pine)
-            textSize = 15f
-            setOnCheckedChangeListener { _, checked ->
-                if (isAttachedToWindow && visibility == VISIBLE) desk.onlineQuestions = checked
-            }
-        }
 
     private var binding = false
     private var reviewingVoice = false
@@ -111,7 +96,7 @@ internal class MessageBar(
             visibility = if (file == null) GONE else VISIBLE
             text = file
             contentDescription =
-                a.words("Отвязать документ от вопроса", "Remove document from question") +
+                a.words("Убрать вложение", "Remove attachment") +
                     " · " +
                     file.orEmpty()
         }
@@ -129,16 +114,7 @@ internal class MessageBar(
 
     private fun updateButtons() {
         val audio = desk.hasVoiceDraft()
-        val scope = desk.questionScope(editor.text.toString())
-        questionChoice.apply {
-            if (scope == null) visibility = GONE
-            else {
-                text = scope
-                isChecked = desk.onlineQuestions
-                visibility = VISIBLE
-            }
-        }
-        val ready = audio || editor.text.isNotBlank()
+        val ready = audio || editor.text.isNotBlank() || desk.hasPhotoDraft()
         if (painted == (ready to audio)) return
         painted = ready to audio
         voice.contentDescription = a.getString(if (audio) R.string.voice_draft else R.string.talk)
@@ -150,7 +126,7 @@ internal class MessageBar(
             )
         )
         voice.background = a.surface(if (ready) Color.TRANSPARENT else Paper.pine, 24)
-        send.background = a.surface(if (ready) Paper.pine else Color.TRANSPARENT, 24)
+        send.background = a.surface(if (ready) Paper.pine else Paper.faint, 24)
         send.setImageDrawable(
             a.icon(R.drawable.ic_send, if (ready) Color.WHITE else Paper.muted, 24)
         )

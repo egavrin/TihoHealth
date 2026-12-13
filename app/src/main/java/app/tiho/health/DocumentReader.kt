@@ -46,7 +46,13 @@ class DocumentReader(context: Context, parameters: WorkerParameters) :
                 }
                 if (status(ReviewPhase.READING)) {
                     val final = withContext(Dispatchers.IO) { process(source) }
-                    status(final)
+                    if (status(final) && final in setOf(ReviewPhase.READY, ReviewPhase.PARTIAL)) {
+                        withContext(Dispatchers.Main.immediate) {
+                            if (DocumentQueue.allowsSummary(c, document, ticket) &&
+                                Store.shared(c).records().any { it.optString("id") == document })
+                                AgentJobs.start(c,source,"summary")
+                        }
+                    }
                 }
             } catch (cancel: CancellationException) {
                 // A user cancellation already invalidated the generation. Never report success

@@ -27,102 +27,7 @@ internal sealed class NextStep(val source: JSONObject, vararg identity: String) 
             waiting.getString("id"),
         )
 
-    class Lunch(meal: JSONObject, val reason: String) : NextStep(meal, "lunch")
-
-    class FollowUp(message: JSONObject, val booking: Boolean) : NextStep(message, "follow-up")
-}
-
-/** Restrict follow-through to a recent, direct statement of intent. No imported or quoted text. */
-private object FollowThrough {
-    private const val VISIT_RU =
-        """(?:к |на )(?:врач|терапевт|стоматолог|педиатр|кардиолог|офтальмолог|осмотр|прием|плановый прием|профосмотр|диспансеризац)"""
-    private const val VISIT_EN =
-        """(?:(?:a|an|the|my) )?(?:(?:routine|dental|doctor's|medical) )?(?:appointment|check[ -]?up|visit)\b"""
-    private const val TEST_EN =
-        """(?:(?:a|an|the|my|those|some|another|follow[- ]up) )?(?:blood work|bloodwork|(?:blood |urine |lab )?tests?|scan|x-ray)\b"""
-    private const val WITHDRAW_EN =
-        """i (?:no longer (?:plan|need|want) to|(?:don't|do not) (?:plan|need|want) to|decided not to|won't|will not) """
-    private const val WITHDRAW_RU =
-        """(?:(?:я|мне) )?(?:передумал[а]?|решил[а]? не|(?:(?:больше|уже) )?не (?:буду|планирую|хочу|надо|нужно)) """
-    private val appointment =
-        Regex(
-            """^(?:(?:я )?(?:хочу|планирую|надо|нужно|мне нужно|мне надо) записаться $VISIT_RU|i (?:want|need|plan) to (?:schedule|book|arrange) $VISIT_EN)"""
-        )
-    private val test =
-        Regex(
-            """^(?:(?:мой |моя )?(?:врач|доктор|терапевт|педиатр|стоматолог|кардиолог) (?:попросил[а]?|сказал[а]?|назначил[а]?|рекомендовал[а]?|порекомендовал[а]?) (?:мне )?(?:(?:сдать|пересдать|сделать|пройти) )?(?:анализ|тест|обследован|кровь|узи|мрт|экг)|(?:my |the |a )?(?:doctor|clinician|physician) (?:asked me to (?:get|take|book|do|schedule)|requested|ordered) $TEST_EN)"""
-        )
-    private val negative =
-        Regex(
-            """(?:^|\s)(?:не|нет|уже|никогда|передумал[а]?|отмен[а-я]*|без задач|просто поговорить|not|never|no|already|cancelled|just talk|don't|do not|won't)\b"""
-        )
-    private val quotedOrQuestion = Regex("""[?«»"“”]""")
-    private val withdrewBooking =
-        Regex(
-            """^(?:${WITHDRAW_RU}запис(?:аться|ываться)(?:[.!…]*$| $VISIT_RU)|${WITHDRAW_EN}(?:book|schedule|arrange) $VISIT_EN)"""
-        )
-    private val withdrewTest =
-        Regex(
-            """^(?:${WITHDRAW_RU}(?:(?:пере)?сда(?:ть|вать)|проходить|пройти|делать|сделать) (?:анализ|кровь|обследован|тест|узи|мрт|экг)|${WITHDRAW_EN}(?:get|take|book|do|schedule|have) $TEST_EN)"""
-        )
-    private val booked =
-        Regex(
-            """^(?:(?:я )?(?:уже )?(?:записал(?:ся|ась)(?:[.!…]*$| $VISIT_RU)|был[а]? у врача)|i (?:have )?(?:already )?(?:booked|scheduled) $VISIT_EN|appointment booked)"""
-        )
-    private val tested =
-        Regex(
-            """^(?:(?:я )?(?:уже )?(?:сдал[а]? (?:анализ|кровь|тест)|прош[её]л (?:тест|обследование))|i (?:already )?(?:had|took|did) (?:the |my |a )?(?:blood )?test\b)"""
-        )
-
-    private val spaces = Regex("""\s+""")
-
-    fun candidates(records: List<JSONObject>, today: LocalDate) = sequence {
-        var skipBooking = false
-        var skipTest = false
-        val cutoff = today.minusDays(6).toString()
-        for (r in records.asReversed()) {
-            if (
-                !r.has("originalText") ||
-                    r.has("sourceId") ||
-                    r.optString("kind") != "journal" ||
-                    r.optString("date") !in cutoff..today.toString()
-            )
-                continue
-            val line =
-                r.optString("originalText")
-                    .trim()
-                    .lowercase()
-                    .replace('ё', 'е')
-                    .replace('’', '\'')
-                    .replace(spaces, " ")
-            if (line.length !in 8..300 || quotedOrQuestion.containsMatchIn(line)) continue
-            // A withdrawal only retires older offers of the same kind. It never changes an alarm.
-            if (withdrewBooking.containsMatchIn(line)) skipBooking = true
-            if (withdrewTest.containsMatchIn(line)) skipTest = true
-            if (
-                booked.containsMatchIn(line) &&
-                    !negative.containsMatchIn(line.replace("уже ", "").replace("already ", ""))
-            )
-                skipBooking = true
-            if (
-                tested.containsMatchIn(line) &&
-                    !negative.containsMatchIn(line.replace("уже ", "").replace("already ", ""))
-            )
-                skipTest = true
-            if (negative.containsMatchIn(line)) continue
-            val book = appointment.containsMatchIn(line)
-            if (if (book) skipBooking else skipTest || !test.containsMatchIn(line)) continue
-            if (book) skipBooking = true else skipTest = true
-            if (
-                records.any {
-                    it.optString("sourceId") == r.getString("id") &&
-                        it.optString("kind") in setOf("task", "visit", "result")
-                }
-            )
-                continue
-            yield(NextStep.FollowUp(r, book))
-        }
-    }
+    class FollowUp(message: JSONObject) : NextStep(message, "follow-up")
 }
 
 internal class NextSteps(internal val a: MainActivity) {
@@ -195,21 +100,10 @@ internal class NextSteps(internal val a: MainActivity) {
                 }
             }
         }
-        if (!a.priorities.scope) return@sequence
-        if (prefs.getBoolean("followHints", false) && a.enabled("mind") && a.enabled("care"))
-            yieldAll(FollowThrough.candidates(records, today))
-        a.assistant.mealIdea(records)?.let {
-            if (it.food.optString("date") >= today.minusDays(30).toString())
-                yield(NextStep.Lunch(it.food, it.why))
-        }
     }
 
-    fun forDay(day: DailyContext): NextStep? {
-        val lead = day.lead
-        if (lead != null && lead !== day.past && VisitTime.day(lead) <= day.today.toString())
-            return null
-        return current(day.records)
-    }
+    /** This list reflects an explicit document-to-visit link, never inferred from its text. */
+    fun linkedBrief(records: List<JSONObject>) = current(records) as? NextStep.Brief
 
     private fun current(records: List<JSONObject>): NextStep? {
         val accepted =
@@ -220,20 +114,16 @@ internal class NextSteps(internal val a: MainActivity) {
     fun valid(value: NextStep): Boolean {
         val records = a.store.records()
         if (records.any { it.optString("nextStepId") == value.id } || hidden(value)) return false
+        if (value is NextStep.FollowUp) {
+            return AgentJobs.ideas(a) && !quiet() && JournalContext.active(records, AgentJobs.epoch(a)).any {
+                it.optString("id") == value.source.getString("id") &&
+                    it.optString("modifiedAt") == value.source.optString("modifiedAt") &&
+                    Evidence.current(a,records,it)
+            }
+        }
         return proposals(records).any {
             it.id == value.id &&
                 it.source.optString("modifiedAt") == value.source.optString("modifiedAt")
         }
     }
-
-    fun explainFirstFollowUp(row: JSONObject): Boolean =
-        !prefs.contains("followHints") &&
-            a.enabled("care") &&
-            a.enabled("mind") &&
-            a.priorities.scope &&
-            !quiet() &&
-            FollowThrough.candidates(a.store.records(), LocalDate.now())
-                .firstOrNull()
-                ?.source
-                ?.optString("id") == row.getString("id")
 }

@@ -104,73 +104,14 @@ internal class Conversation(private val a: MainActivity, private val prefs: Shar
     }
 }
 
-internal enum class LocalSkill(private val ru: String, val phrases: Set<String>) {
-    WEEK(
-        "Моя неделя",
-        setOf(
-            "покажи неделю",
-            "моя неделя",
-            "итоги недели",
-            "что изменилось за неделю",
-            "сводка за неделю",
-            "подведи итоги недели",
-        ),
-    ),
-    HISTORY(
-        "История заботы",
-        setOf(
-            "история здоровья",
-            "моя история здоровья",
-            "покажи историю здоровья",
-            "моя медкарта",
-            "медкарта",
-        ),
-    ),
-    LABS(
-        "Мои анализы",
-        setOf(
-            "покажи анализы",
-            "мои анализы",
-            "покажи мои анализы",
-            "открой анализы",
-            "покажи документы",
-            "мои документы",
-            "найди в документах",
-            "найди в анализах",
-            "открой документы",
-        ),
-    ),
-    VISIT(
-        "Подготовиться к визиту",
-        setOf(
-            "подготовь меня к визиту",
-            "хочу подготовиться к визиту",
-            "заметка к визиту",
-            "подготовь заметку к визиту",
-            "подготовиться к визиту",
-        ),
-    ),
-    PAUSE(
-        "Тихая пауза",
-        setOf(
-            "давай помедитируем",
-            "медитация",
-            "сделать паузу",
-            "хочу помедитировать",
-            "тихая пауза",
-        ),
-    ),
-    FOOD("Мои блюда", setOf("мои блюда", "покажи мои блюда", "повторить блюдо", "что я ел")),
-    MEMORY(
-        "Что ты помнишь?",
-        setOf(
-            "что ты обо мне помнишь",
-            "что ты помнишь",
-            "покажи память",
-            "моя память",
-            "управление памятью",
-        ),
-    );
+internal enum class LocalSkill(private val ru: String) {
+    WEEK("Моя неделя"),
+    HISTORY("История здоровья"),
+    LABS("Мои документы"),
+    VISIT("Подготовиться к визиту"),
+    PAUSE("Тихая пауза"),
+    FOOD("Мои блюда"),
+    MEMORY("Что ты помнишь?");
 
     val label get() = localText(ru,when(this) {
         WEEK -> "My week"
@@ -181,52 +122,4 @@ internal enum class LocalSkill(private val ru: String, val phrases: Set<String>)
         FOOD -> "My meals"
         MEMORY -> "What do you remember?"
     })
-
-    companion object {
-        fun match(text: String): LocalSkill? {
-            val clean =
-                text.trim().lowercase().trimEnd('.', '?', '!').replace(Regex("""\s+"""), " ")
-            return when(clean) {
-                "my week","show my week" -> WEEK
-                "my health history","care history" -> HISTORY
-                "my documents","my test results","show documents" -> LABS
-                "prepare for my visit","visit brief" -> VISIT
-                "a quiet pause","meditation","take a break" -> PAUSE
-                "my meals","show my meals" -> FOOD
-                "memory","what do you remember","what do you remember about me" -> MEMORY
-                else -> entries.firstOrNull { clean in it.phrases }
-            }
-        }
-
-        private const val ARCHIVE = """в\s+(?:моих\s+)?(?:анализах|документах|бланках|pdf|пдф)"""
-        private val documentRequest =
-            Regex(
-                """(?iu)^(?:пожалуйста[,\s]+)?(?:найди|найти|поищи|покажи|поиск)\s+(?:$ARCHIVE(?:\s*[,.:—-]\s*|\s+)(.+)|(.+?)\s+$ARCHIVE)$"""
-            )
-
-        fun documentQuery(text: String): String? {
-            if (text.length > 400) return null
-            Regex("""(?i)^(?:find|search for|show) (.+?) in (?:my )?(?:documents|files|pdfs)[?.!]*$""")
-                .matchEntire(text.trim())?.let { return it.groupValues[1].trim() }
-            val match =
-                documentRequest.matchEntire(text.trim().trimEnd('.', '?', '!')) ?: return null
-            return match.groupValues
-                .drop(1)
-                .firstOrNull { it.isNotBlank() }
-                ?.trim()
-                ?.trim('«', '»', '"')
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
-        }
-
-        private val command =
-            Regex(
-                """(?isu)^\s*(?:запомни(?:\s*,?\s*пожалуйста)?|remember(?:\s+that)?)(?:\s*[,.:—-]\s*|\s+)(?:что\s+)?(.{2,})$"""
-            )
-
-        fun memoryText(text: String) =
-            command.matchEntire(text.trim())?.groupValues?.get(1)?.trim()?.takeIf {
-                it.isNotBlank()
-            }
-    }
 }

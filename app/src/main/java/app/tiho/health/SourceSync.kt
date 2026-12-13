@@ -12,7 +12,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Local-only refresh. Each read has a fixed scope and an independent commit boundary. */
+/** Background refresh is local. Foreground title review has a separate, explicit grant. */
 internal object SourceSync {
     const val CALENDAR = "calendar"
     const val HEALTH = "health"
@@ -77,6 +77,7 @@ internal object SourceSync {
     fun disconnect(c: Context, type: String) {
         val editor = prefs(c).edit()
         if (type == CALENDAR) editor.putBoolean("calendarConnected", false)
+            .remove("calendarTitleGrant").remove("reviewedTitles").remove("visitCheckFailed")
         else editor.remove("healthScope").remove("healthBackground")
         configured(c, type, editor)
     }
@@ -139,7 +140,7 @@ internal object SourceSync {
                             val selected = calendars(app)
                             val day = LocalDate.now()
                             val days = cfg.getInt("calendarDays", 30).coerceIn(1, 365).toLong()
-                            val visits =
+                            val events =
                                 withContext(Dispatchers.IO) {
                                     val visible =
                                         CalendarImport.visibleSources(app).map { it.id }.toSet()
@@ -149,8 +150,18 @@ internal object SourceSync {
                             ensureActive()
                             if (!valid()) continue
                             if (!allowed(app, Manifest.permission.READ_CALENDAR)) report("denied")
-                            else if (visits == null) report("missing")
+                            else if (events == null) report("missing")
                             else {
+                                val visits = CalendarReview.select(app,events,store.records(),!background,::valid)
+                                ensureActive()
+                                if (!valid() || !allowed(app,Manifest.permission.READ_CALENDAR)) continue
+                                // Local-only change token for suggestions based on calendar gaps.
+                                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                                events.sortedBy { it.key }.forEach { event ->
+                                    digest.update("${event.key}/${event.begin}/${event.end}/${event.allDay}\n".toByteArray())
+                                }
+                                cfg.edit().putString("busyRevision",android.util.Base64.encodeToString(
+                                    digest.digest(),android.util.Base64.NO_WRAP)).apply()
                                 val result =
                                     CalendarImport.merge(
                                         store,

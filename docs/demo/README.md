@@ -1,25 +1,28 @@
-# Try the journal without an Android installation
+# Try a note for tomorrow
 
-Open the single **Tiho-demo.html** asset from the [0.11 release](https://github.com/egavrin/TihoHealth/releases/tag/v0.11.0) in a browser. The sample is in English with a Russian switch. It keeps everything in the current page. Reload or restart to clear it. Please use fictional input.
+[Open the offline walkthrough](conversation.html) · [Watch the 58-second film](Tiho-0.12.mp4) · [English captions](Tiho-0.12.vtt)
 
-1. Send the prepared note, or tap the microphone to play the sample and check the words. Undo restores the draft.
-2. Enable suggestions and open **Why now**. Inspect the note, dismiss it or try saving a time. This creates a sample entry in the demo timeline. There is no system alert.
-3. Use the paperclip. Ask **What should I bring?** Check page 2, then ask **Where do we meet?** and check page 1. The two predetermined answers demonstrate the path through the [English](../../qa/samples/harbor.pdf) and [Russian](../../qa/samples/mayak.pdf) guides. The original page images are local renderings of those PDFs. Other questions get a no-match message.
+On GitHub, use **Download raw file** on the HTML file, then open it in a browser. All examples are fictional. The walkthrough runs offline in one file. It never asks for microphone, file or notification access. Its audio is a sample. It stores nothing and cannot run the assistant or schedule a reminder.
 
-The demo does not run the Android implementation, use a model or request microphone, calendar, health, camera or file access. It has no analytics. Network connections are denied by its content security policy. The Android app implements the actual capture, document reading and local matching independently.
+1. **Voice** plays a sample request to call a clinic tomorrow at nine. Send it directly or stop, review and replay it.
+2. **Reminder** shows the transcript and the proposed time. Check **Why now**, cancel an edit and then set the example reminder. Tap the date to find it again.
+3. **Document** opens the sample visitor guide. Ask what to bring, then check the second page.
+4. **Unfold** places the answer next to that same page. Enlarge it or fold back.
 
-## Reproduce the standalone file
+Try the highlighted controls on the captured screen or the larger buttons beside it. The left and right arrow keys step back and forward. Escape goes back. Switch the guide between English and Russian at any time. The Android captures are in English.
 
-From the repository root, run with Python 3.10 or newer.
+## What the film shows
+
+The film uses Android 17 emulator screen recordings from the 0.12 development builds. We edited separate takes for time. The guide is [a two-page PDF](../../qa/samples/harbor.pdf). The conversation, transcript, reminder and cited page came from the installed app. This example had English, microphone access, replies, suggestions and automatic analysis of eligible new files enabled. It omits setup and the Android notification prompt.
+
+An isolated host forwarded only the reviewed fictional requests to OpenAI. [ElevenLabs](https://elevenlabs.io/) supplied stock narration and the sample voice that was fed into the emulator. The soundtrack uses the clean input recording. Tiho uses the phone's speech engine for read-aloud. It does not connect to ElevenLabs. See [the verification notes](../VERIFICATION-0.12.md) for limits.
+
+## Check and package
 
 ```powershell
 py -3 qa/package_demo.py Tiho-demo.html
 ```
 
-The [builder](../../qa/package_demo.py) embeds the styles, script, existing lake illustration, audio and four page renderings. Open the result in airplane mode and repeat the three steps with both language choices. Exercise Enter to send and Escape to return, denial of device permissions, a missing answer and a reset. Compare 390 × 844 with 1536 × 1024.
+The source is [conversation.html](conversation.html). The [packager](../../qa/package_demo.py) verifies the inline script and style hashes, offline policy, translations, reachable scenes and embedded samples. It emits a byte-equivalent copy with LF line endings. After editing the script or styles, review them and update the corresponding SHA-256 CSP hash. Keep the offline policy. Exercise the whole route on a narrow and a wide display with network and permissions disabled.
 
-## About the trailer
-
-The **Tiho-trailer.mp4** release asset is a 56.3-second edit of real Android screen recordings on a disposable Android 16 emulator. The fictional appointment, PDF and recording are the same ones used here. The app was already configured for English, microphone permission and OpenAI transcription on Stop. Reminder suggestions and notifications are turned on in the film. The PDF has a text layer and is read locally. The footage is from the 0.11 development build. The viewer can enable the English subtitle track or use the [WebVTT captions](Tiho-trailer.vtt).
-
-The sample speech and narration use synthetic stock voices by [ElevenLabs](https://elevenlabs.io/). No live microphone or real health records were used. The demo audio is pre-recorded. The Android app does not call ElevenLabs.
+The [0.11 release](https://github.com/egavrin/TihoHealth/releases/tag/v0.11.0) has its own text sandbox and 56-second film. Its [older source](index.html), sample files and [captions](Tiho-trailer.vtt) stay available for reproducing that release. Use `--legacy` only for that bundle.

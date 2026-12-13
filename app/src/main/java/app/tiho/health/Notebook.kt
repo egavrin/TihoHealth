@@ -11,11 +11,11 @@ import android.widget.*
 
 /** The same type scale, marginal rules and touch affordances on every page. */
 internal object Paper {
-    val page = Color.rgb(251, 248, 241)
-    val ink = Color.rgb(32, 40, 34)
+    val page = Color.rgb(251, 250, 245)
+    val ink = Color.rgb(23, 47, 41)
     val muted = Color.rgb(83, 94, 86)
     val pine = Color.rgb(9, 92, 75)
-    val faint = Color.rgb(233, 239, 230)
+    val faint = Color.rgb(225, 237, 222)
     val sand = Color.rgb(242, 237, 227)
     val line = Color.rgb(208, 205, 193)
     val error = Color.rgb(139, 49, 34)
@@ -130,85 +130,37 @@ internal fun MainActivity.applyBars(root: View, imeVisible: (Boolean) -> Unit = 
     }
 }
 
-internal class JournalDock(
-    private val a: MainActivity,
-    private val page: Int,
-    private val navigate: (Int) -> Unit,
-) : LinearLayout(a) {
-    private val names = resources.getStringArray(R.array.destinations)
+/** One thumb-reachable editor. Destination controls live in the reading header. */
+internal class JournalDock(private val a: MainActivity) : LinearLayout(a) {
     private val capture = MessageBar(a)
-    private val nav = a.row()
-    private val labels=mutableListOf<TextView>()
-    private val needed=IntArray(names.size)
-    private val normalSize=android.util.TypedValue.applyDimension(
-        android.util.TypedValue.COMPLEX_UNIT_SP,12f,resources.displayMetrics)
+    val editor get() = capture.editor
 
     init {
         orientation = VERTICAL
         setBackgroundColor(Paper.page)
-        with(a) {
-            setPadding(dp(13), dp(6), dp(13), dp(2))
-            addView(capture.linkedFile,LayoutParams(-1,-2))
-            addView(capture.questionChoice,LayoutParams(-1,-2))
-            addView(capture, LayoutParams(-1, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
-            rule(this@JournalDock, 10, 3)
-            for ((i, name) in names.withIndex()) {
-                val tint = if (i == page) Paper.pine else Paper.muted
-                val item =
-                    column().apply {
-                        gravity = Gravity.CENTER
-                        contentDescription = name
-                        isSelected = page == i
-                        minimumHeight = dp(56)
-                        background = surface(Color.TRANSPARENT)
-                        setOnClickListener { navigate(i) }
-                        isFocusable = true
-                        addView(NavigationIcon(a, i, tint), LayoutParams(dp(24), dp(24)))
-                        addView(
-                            text(name, 12f, tint, i == page).apply {
-                                labels.add(this)
-                                needed[i]=maxOf(dp(48),kotlin.math.ceil(paint.measureText(name)).toInt()+dp(8))
-                                gravity = Gravity.CENTER
-                                setPadding(0, dp(2), 0, 0)
-                                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-                            }
-                        )
-                    }
-                nav.addView(item, LayoutParams(0, -2, 1f))
-            }
-            addView(nav, LayoutParams(-1, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        }
-        update()
+        setPadding(a.dp(12), a.dp(5), a.dp(12), a.dp(9))
+        addView(capture.linkedFile)
+        addView(capture)
     }
 
     fun update() = capture.refresh()
 
-    fun ime(visible: Boolean) {
-        nav.visibility = if (visible) GONE else VISIBLE
+    fun focusEditor() {
+        editor.requestFocus()
+        editor.post {
+            if (editor.isAttachedToWindow)
+                editor.windowInsetsController?.show(WindowInsets.Type.ime())
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = MeasureSpec.getSize(widthMeasureSpec)
-        // Keep destination names visible. At large font sizes give longer words more space
-        // before fitting type. The four touch targets retain at least 48 dp on supported widths.
-        val available=minOf(w-paddingLeft-paddingRight,a.dp(620))
-        val uniform=needed.max()*names.size<=available
-        val fit=(available.toFloat()/needed.sum()).coerceIn(0f,1f)
-        val size=(normalSize*fit).coerceAtLeast(a.dp(12).toFloat())
-        for (i in labels.indices) {
-            val item=nav.getChildAt(i)
-            item.layoutParams.width=if(uniform) 0 else (needed[i]*fit).toInt()
-            if(labels[i].textSize!=size) labels[i].setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,size)
-        }
-        fun widthFor(limit: Int) =
-            if (w > a.dp(limit + 24)) a.dp(limit) else LayoutParams.MATCH_PARENT
-        for (control in listOf(capture,capture.linkedFile,capture.questionChoice)) {
-            (control.layoutParams as LayoutParams).apply {
-                width = widthFor(710)
+        val width = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        for (i in 0 until childCount) {
+            (getChildAt(i).layoutParams as LayoutParams).apply {
+                this.width = minOf(width.coerceAtLeast(0), a.dp(840))
                 gravity = Gravity.CENTER_HORIZONTAL
             }
         }
-        nav.layoutParams.width = widthFor(620)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 }

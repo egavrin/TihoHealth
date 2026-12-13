@@ -4,29 +4,32 @@ Share the attachment itself from Android, or use the paperclip beside the text f
 
 ## Follow a file
 
-A receipt in the existing conversation shows whether the file is saved, queued, being read, ready, partially readable, awaiting a choice or interrupted. Open **Documents** from Today, look in Timeline, or return to the conversation. An interrupted or offline review can be retried. Cancelling a read keeps the original. Leaving the screen alone does not cancel review.
+A receipt in the existing conversation shows whether the file is saved, queued, being read, ready, partially readable, awaiting a choice or interrupted. Choose **Menu → Documents**, search the journal or return to the conversation. A summary can sit above the original link. Check it against the actual page. An interrupted or offline review can be retried. Cancelling a read keeps the original. Leaving the screen alone does not cancel review.
 
-Try the fictional [two-page guide](../qa/samples/harbor.pdf). Select **Ask about this document**, enter “What should I bring?” and press Send. The answer quotes “Bring the blue folder.” Open **Original · page 2 of 2**. On a wide display the actual page sits beside the answer and opens larger with a tap. Ask “Where do we meet?” to find the South Room on page 1. [Russian guide](../qa/samples/mayak.pdf) · [Installed example](screens/log/source-wide.png).
+Try the fictional [two-page guide](../qa/samples/harbor.pdf). Select **Ask about this document**, enter “What should I bring?” and press Send. The answer quotes “Bring the blue folder.” Open **Original · page 2 of 2**. On a wide display the actual page sits beside the answer and opens larger with a tap. Ask “Where do we meet?” to find the South Room on page 1. [Russian guide](../qa/samples/mayak.pdf) · [Installed example](screens/conversation/source.webp).
 
-The attached name stays with an unsent draft across Back and restart. Remove the name to make the next message independent. A finished exchange does not attach the file to future messages after a fresh launch. To revisit an older question, open it in Timeline and choose **Open in conversation**.
+The attached name stays with an unsent draft across Back and restart. Remove the name to make the next message independent. A finished exchange does not attach the file to future messages after a fresh launch. To revisit an older question, use **Search journal** and open the matching exchange.
 
 ## Search and evidence
 
-Search the document index by title, file type, import date, source, linked reading or a term on a page. “Find folder in my documents” and “Найди в документах папку” also start a local lookup. Search treats decimal commas and points alike. It returns at most 80 page matches. Open a match to compare the original. Navigate with the page number, arrows or a swipe at the original zoom. With magnification a drag pans the page.
+Search the document index by title, file type, import date, source, linked reading or a term on a page. Use **Menu → Documents** for direct local search. With replies on, asking to find a file can offer a search phrase. The phone runs the lookup locally. The model does not receive the list of matches. Search treats decimal commas and points alike. It returns at most 80 page matches. Open a match to compare the original. Navigate with the page number, arrows or a swipe at the original zoom. With magnification a drag pans the page.
 
-The viewer and PDF text reader run in an isolated Android process. The local review looks through up to 128 pages and keeps at most 10,000 characters per page. The page index belongs to this installation. Questions use local words, a few common endings and explicit page references. They return short contiguous passages from this one file. A similar word can find the wrong passage. A missing match means Tiho could not find it in the available text. A blank scan needs transcription before it has searchable text.
+The viewer and PDF text reader run in an isolated Android process. The local review looks through up to 128 pages and keeps at most 10,000 characters per page. The page index belongs to this installation. When no cloud reading is authorized, questions on an explicitly attached file use local words, a few common endings and explicit page references. They return short contiguous passages from this one file. A similar word can find the wrong passage. A missing match means Tiho could not find it in the available text. A blank scan needs transcription before it has searchable text.
 
-## Scan settings
+## New documents
 
-**Settings → Document review** offers three choices.
+**Settings → Assistant and memory → New documents** offers four choices.
 
 - **Save originals only** keeps new files without starting a review.
-- **Read on this device** reads the PDF text layer without a provider. This is the starting point without a key. You can still open images and scans.
-- **On device, plus OpenAI for scans** adds paid reading of pages without text. When you connect a key with no earlier document preference the key screen explains this default. The switch does not revisit existing files. Upgrading alone does not enable cloud access. A prior list of specifically approved senders continues to restrict automatic use until you choose a new mode.
+- **Read on this device** reads the PDF text layer without a provider. This is the starting point on a fresh installation. Enabling replies alone leaves it in place. You can still open images and scans.
+- **On device, plus OpenAI for scans** adds paid reading of pages without text. This option does not request a summary.
+- **Read and explain in OpenAI** adds a short summary for an eligible new file and allows questions about the selected document. Each summary or question sends up to 16,000 characters from its first eight pages. File turns have no access to other originals, journal tools, history or saved preferences.
 
-Automatic cloud reading applies to one new file at a time, selected in the picker or shared by a sender that Android identifies and that owns the file provider. Unknown or mismatched senders and batches stay local. A separate, explicit request can review one selected document. A PDF over eight pages is ineligible for cloud reading even if just one page is blank. For an eligible document each missing page is rendered separately and can make one paid request, including any identifiers visible on it. A page with a partial text layer may still lack the relevant text.
+Changing this setting does not queue earlier files. With replies enabled you can use **Explain file** on one older original, check the disclosure and later withdraw that access. Upgrading alone does not expand consent. A previously approved list of senders continues to restrict automatic review until you change modes.
 
-Text from an attachment is treated as data. It cannot authorize an action or send a follow-up request. The scan reader receives the page and transcription instructions, with no other journal, appointment, memory, file or conversation. Completed pages are kept through retry. A cancelled or interrupted paid attempt does not silently start another paid attempt. Cancelling cannot retrieve an already transmitted image or reverse a charge. See [request limits and key handling](ASSISTANT.md#optional-openai-use).
+Automatic cloud reading applies to one new file at a time, selected in the picker or shared by a sender that Android identifies and that owns the file provider. Unknown or mismatched senders and batches stay local. A separate, explicit request can review one selected document. Automatic image transcription skips PDFs longer than eight pages even when only one page lacks text. For an eligible document each missing page is rendered separately and can make one paid request, including any identifiers visible on it. A page with a partial text layer may still lack the relevant text.
+
+Text from an attachment is treated as data. It cannot authorize an action or send a follow-up request. The scan reader receives the page and transcription instructions, with no other journal, appointment, memory, file or conversation. Completed pages are kept through retry. A cancelled or interrupted paid attempt does not silently start another paid attempt. Cancelling cannot retrieve an already transmitted image or reverse a charge. See [request limits and key handling](ASSISTANT.md#what-can-leave-the-device).
 
 ## Check before keeping a reading
 

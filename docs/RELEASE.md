@@ -46,13 +46,13 @@ where possible. Test the v0.2.0 and v0.3.0 bodies in narrow and expanded
 windows. Scroll to the end and verify links, checksums, installed version
 and the fixed close/download controls. The notes do not select the APK.
 
-## Check the 0.11 release materials
+## Check the 0.12 candidate materials
 
-Use the [recorded checks](VERIFICATION-0.11.md) for the tested application tree. Keep exactly one APK and its checksum in the release. The other three assets are `Tiho-demo.html`, `Tiho-trailer.mp4` and `Tiho-trailer.vtt`. Rebuild the [offline demo](demo/README.md) and compare it with the reviewed HTML. Check the full film for fictional content, audio and captions. Keep recordings and the sample simulation clearly identified.
+Review the [draft release notes](NOTES-0.12.md) in the previous signed app. The [recorded checks](VERIFICATION-0.12.md) cover a side-by-side preview and unsigned output. Neither is a release asset. The [last stable evidence](VERIFICATION-0.11.md) remains separate. The candidate already uses code 14. Verify the next code against the public APK before a separately authorized signing run. Test a signed in-place upgrade from 0.11.0 before distribution. Keep exactly one APK and its checksum in the release. The other three assets are `Tiho-demo.html`, `Tiho-trailer.mp4` and `Tiho-trailer.vtt`. Rebuild the [offline demo](demo/README.md) and compare it with the reviewed HTML. Check the full film for fictional content, audio and captions. Keep recordings and the sample simulation clearly identified.
 
 Before switching a draft to latest, compare all five asset names, sizes and digests with the local files. Download them again after publication. Use a previous signed installation on a disposable device to check the real feed, note formatting and upgrade. Confirm the installed APK digest and reopen an old record. Inspect the rendered repository and release on desktop and mobile, including a pass without images.
 
-## Stable updates in 0.11
+## Stable update behavior since 0.11
 
 **Settings → Check for updates** displays the latest notes. A manual download continues into the Android installer once verified. Close the sheet, deny permission or cancel installation to keep the verified file for later. If Android evicts the cache, download again.
 

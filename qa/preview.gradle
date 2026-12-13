@@ -1,0 +1,8 @@
+// Runnable local preview. Debug signer and separate data directory, no production credentials.
+allprojects { project ->
+    project.plugins.withId('com.android.application') {
+        project.androidComponents.finalizeDsl { android ->
+            android.buildTypes.getByName('debug').applicationIdSuffix = '.preview'
+        }
+    }
+}

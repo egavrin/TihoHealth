@@ -62,8 +62,15 @@ internal class TimelinePosition {
  */
 internal class RecordTile(private val a: MainActivity) : LinearLayout(a) {
     private val date = a.text("", 13f, Paper.pine, true)
-    private val name = a.heading("", 21f).apply { isAccessibilityHeading = false }
-    private val note = a.text("", 15f, Paper.ink)
+    private val name = a.heading("", 21f).apply {
+        isAccessibilityHeading = false
+        maxLines = 3
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
+    private val note = a.text("", 15f, Paper.ink).apply {
+        maxLines = 4
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
     private val origin = a.text("", 13f, Paper.muted)
     private val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
@@ -96,7 +103,18 @@ internal class RecordTile(private val a: MainActivity) : LinearLayout(a) {
     fun bind(record: JSONObject): RecordTile {
         val kind = record.optString("kind")
         val type = a.labelFor(record)
-        val title = record.optString("title")
+        val file = kind=="labSource"
+        val summary = if (file) record.optJSONObject("agent") else null
+        val storedTitle = record.optString("title")
+        // Older rows store just the first 70 UTF-16 units. Let the view fit the original
+        // to the available lines instead of displaying a broken word or half an emoji.
+        val title = when {
+            file -> summary?.optString("title")?.takeIf { it.isNotBlank() } ?: storedTitle
+            record.has("originalText") -> JournalContext.text(record).takeIf {
+                it.isNotBlank() && it.startsWith(storedTitle)
+            } ?: storedTitle
+            else -> storedTitle
+        }
         date.text = a.recordedDate(record) + "  ·  " + type
         val nutrition = MealNutrition.read(record)
         val amount =
@@ -113,19 +131,25 @@ internal class RecordTile(private val a: MainActivity) : LinearLayout(a) {
                 title == type -> amount
                 else -> "$title · $amount"
             }
-        val words = a.visibleNote(record).trim()
+        val words = if (file) summary?.optString("detail").orEmpty().ifBlank {
+            DocumentQueue.phase(a,record.getString("id")).label(a)
+        } else a.visibleNote(record).trim()
         note.text =
             listOfNotNull(
                     nutrition?.description(),
-                    words.takeIf { it != title && it.isNotEmpty() && !(record.has("originalText") && it.startsWith(title)) }?.take(160),
+                    words.takeIf { it != title && it.isNotEmpty() &&
+                        !(record.has("originalText") && (it.startsWith(title) || title.startsWith(it))) },
                 )
                 .joinToString("\n")
         note.visibility = if (note.text.isBlank()) GONE else VISIBLE
-        val source =
-            nutrition?.let { it.portionDescription() + " · " + it.sourceText }
-                ?: a.sourceLabel(record)
-                    .removeSuffix(" · срок не указан")
-                    .removeSuffix(" · срок не указан.")
+        val source = when {
+            file && summary != null -> record.optString("title")
+            nutrition != null -> nutrition.portionDescription()
+            record.has("originalText") -> a.getString(R.string.diary)
+            record.optString("id").startsWith("hc-") -> "Health Connect"
+            record.optString("id").startsWith("calendar-") -> a.words("Календарь","Calendar")
+            else -> ""
+        }
         val status = a.statusText(record)
         origin.text = listOf(source, status).filter { it.isNotBlank() }.joinToString(" · ")
         origin.visibility = if (origin.text.isBlank()) GONE else VISIBLE
@@ -133,7 +157,10 @@ internal class RecordTile(private val a: MainActivity) : LinearLayout(a) {
             listOf(a.getString(R.string.ui_open_1_s, name.text), date.text, note.text, origin.text)
                 .filter { it.isNotBlank() }
                 .joinToString(". ")
-        setOnClickListener { a.detail(record) }
+        setOnClickListener {
+            if (record.has("originalText")) a.assistant.revisit(record)
+            else a.detail(record)
+        }
         return this
     }
 }
@@ -231,6 +258,8 @@ internal class Timeline(private val a: MainActivity, private val all: List<JSONO
                             queryKeys[r.optString("kind")].orEmpty().contains(query, true) ||
                                 a.labelFor(r).contains(query,true) ||
                                 r.optString("originalText").contains(query,true) ||
+                                r.optString("transcript").contains(query,true) ||
+                                r.optString("reply").contains(query,true) ||
                                 a.sourceLabel(r).contains(query,true) ||
                                 terms.any { key -> r.optString(key).contains(query, true) } ||
                                 (r.optString("kind") == "visit" &&

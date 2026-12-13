@@ -80,10 +80,7 @@ internal class SourceControls(private val a: MainActivity) {
             if (connectedOnly && !SourceSync.enabled(a, health) && !SourceSync.enabled(a, calendar))
                 return@with
             rule(parent, 12, 7)
-            parent.addView(
-                if (connectedOnly) eyebrow(words("Источники", "Sources"))
-                else heading(getString(R.string.ui_connections), 24f)
-            )
+            if (connectedOnly) parent.addView(eyebrow(words("Источники", "Sources")))
             if (!connectedOnly || SourceSync.enabled(a, calendar))
                 parent.addView(
                     action(
@@ -93,6 +90,14 @@ internal class SourceControls(private val a: MainActivity) {
                         calendar()
                     }
                 )
+            if (!connectedOnly && SourceSync.enabled(a,calendar)) {
+                if (prefs.getBoolean("visitCheckFailed",false)) parent.addView(
+                    text(words("Не удалось проверить новые события. Визит можно выбрать вручную.",
+                        "Couldn’t check new events. You can still choose a visit."),14f,Paper.muted))
+                parent.addView(action(words("Выбрать визит","Choose a visit"),R.drawable.ic_plus) {
+                    CalendarReview.pick(a)
+                })
+            }
             if (!connectedOnly || SourceSync.enabled(a, health))
                 parent.addView(
                     action(
@@ -102,7 +107,21 @@ internal class SourceControls(private val a: MainActivity) {
                         health()
                     }
                 )
+            if (!connectedOnly && SourceSync.enabled(a,health) &&
+                (prefs.getInt("healthCount",0)==0 || absentTypes().isNotBlank() ||
+                    prefs.getString("healthState",null)!="ready")) {
+                parent.addView(text(words("Если записей пока нет, проверьте синхронизацию и источники в Health Connect.",
+                    "For missing readings, check sync and data sources in Health Connect."),15f,Paper.muted))
+                parent.addView(action(words("Проверить в Health Connect","Check in Health Connect"),R.drawable.ic_pulse) {
+                    openHealth()
+                })
+            }
         }
+
+    fun openHealth() {
+        runCatching { a.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }
+            .onFailure { a.toast(a.words("Health Connect недоступен","Health Connect is unavailable")) }
+    }
 
     private fun absentTypes() =
         with(a) {
@@ -225,25 +244,39 @@ internal class SourceControls(private val a: MainActivity) {
                     c.addView(
                         text(
                             words(
-                                "Только похожие на визиты события. Сохраняем название и время. Обновляем при открытии и в фоне.",
-                                "Only visit-like events. Tiho saves the title and time, refreshing on open and in the background.",
+                                "Тихо обновляет выбранные визиты и видит занятое время. События в календаре не изменятся.",
+                                "Tiho refreshes linked visits and reads busy times. Your calendar stays unchanged.",
                             ),
                             15f,
                             Paper.muted,
                         )
                     )
+                    val review = if (AgentJobs.enabled(a)) {
+                        check(c,words("Находить визиты с OpenAI","Find visits with OpenAI"), CalendarReview.approved(a)).also {
+                            c.addView(text(words(
+                                "При открытии — названия новых событий из выбранных календарей. Без мест, описаний и участников. До 40 названий и двух платных запросов в день.",
+                                "When you open Tiho, send new titles from the selected calendars. No location, description or attendee fields. Up to 40 titles and two paid calls a day."
+                            ),14f,Paper.muted))
+                        }
+                    } else null
                     val selected = SourceSync.calendars(a)
+                    val advanced = column().apply { visibility = android.view.View.GONE }
+                    val expand = action(words("Календари и уведомления","Calendars and notifications"),R.drawable.ic_calendar) {
+                        advanced.visibility = if (advanced.visibility==android.view.View.GONE) android.view.View.VISIBLE else android.view.View.GONE
+                    }
+                    c.addView(expand)
+                    c.addView(advanced)
                     val sourceChecks =
                         available.associate {
                             it.id to
                                 check(
-                                    c,
+                                    advanced,
                                     it.name,
                                     !prefs.contains("calendarSourceIds") || it.id in selected,
                                 )
                         }
                     if (selected.any { it !in sourceChecks })
-                        c.addView(
+                        advanced.addView(
                             text(
                                 words(
                                     "Один из выбранных календарей недоступен.",
@@ -266,11 +299,11 @@ internal class SourceControls(private val a: MainActivity) {
                             setSelection(days.indexOf(prefs.getInt("calendarDays", 30)))
                             minimumHeight = dp(50)
                             contentDescription = words("Период поиска", "Date range")
-                            c.addView(this)
+                            advanced.addView(this)
                         }
                     val alarms =
                         check(
-                            c,
+                            advanced,
                             words("Напоминать о новых визитах", "Remind me about new visits"),
                             prefs.getBoolean("calendarAlarms", false),
                         )
@@ -293,6 +326,9 @@ internal class SourceControls(private val a: MainActivity) {
                                     prefs
                                         .edit()
                                         .putStringSet("calendarSourceIds", chosen)
+                                        .putString("calendarTitleGrant",
+                                            if (review?.isChecked==true) AgentJobs.epoch(a) else null)
+                                        .remove("visitCheckFailed")
                                         .putInt("calendarDays", period)
                                         .putBoolean("calendarAlarms", alerts)
                                         .putBoolean("calendarConnected", true),

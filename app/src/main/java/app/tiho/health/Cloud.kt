@@ -154,7 +154,7 @@ object Cloud {
         }
     }
 
-    private suspend fun postResponse(key: String, body: JSONObject, permitted: () -> Unit = {}): JSONObject {
+    internal suspend fun postResponse(key: String, body: JSONObject, permitted: () -> Unit = {}): JSONObject {
         val context = currentCoroutineContext()
         fun checkActive() {
             context.ensureActive()

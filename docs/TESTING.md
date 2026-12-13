@@ -1,6 +1,6 @@
 # Test an installed Android app
 
-For the current build use [the local smoke command](../CONTRIBUTING.md#run-the-installed-app-check), [signed verification](VERIFICATION-0.11.md) and the [manual checklist](ANDROID17.md).
+For the current build use [the local smoke command](../CONTRIBUTING.md#run-the-installed-app-check), [0.12 candidate evidence](VERIFICATION-0.12.md), [prior signed release](VERIFICATION-0.11.md) and the [manual checklist](ANDROID17.md).
 
 ## Emulator troubleshooting
 
