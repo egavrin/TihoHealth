@@ -14,7 +14,7 @@ import java.time.format.DateTimeFormatter
 import org.json.JSONObject
 
 /** The header is independent of the scroller. A fold only changes the available reading width. */
-internal fun MainActivity.journalHeader(back: Boolean, welcome: Boolean, goBack: () -> Unit): View {
+internal fun MainActivity.journalHeader(back: Boolean, welcome: Boolean, searching: Boolean, goBack: () -> Unit): View {
     val top = row()
     top.setPadding(dp(if (back) 4 else 18), dp(4), dp(9), dp(4))
     if (back) top.addView(iconAction(getString(R.string.back), R.drawable.ic_return, goBack))
@@ -22,14 +22,14 @@ internal fun MainActivity.journalHeader(back: Boolean, welcome: Boolean, goBack:
         setImageResource(R.drawable.ic_sun)
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }, LinearLayout.LayoutParams(dp(if (back) 25 else 32), dp(30)))
-    top.addView(heading(getString(R.string.app_name), 28f).apply {
+    top.addView(heading(getString(if (searching) R.string.timeline else R.string.app_name), 28f).apply {
         gravity = Gravity.CENTER_VERTICAL
         maxLines = 1
         setPadding(dp(7), 0, 0, 0)
         setAutoSizeTextTypeUniformWithPresetSizes(intArrayOf(15, 17, 19, 21, 23, 25, 28), android.util.TypedValue.COMPLEX_UNIT_SP)
     }, LinearLayout.LayoutParams(0, dp(48), 1f))
     if (welcome && resources.configuration.fontScale <= 1.32f) top.addView(languageRow(compact = true), LinearLayout.LayoutParams(-2, -2))
-    else if (!welcome) top.addView(iconAction(getString(R.string.timeline), R.drawable.ic_search) { goToTimeline() })
+    else if (!welcome && !searching) top.addView(iconAction(words("Поиск по журналу","Search journal"), R.drawable.ic_search) { goToTimeline() })
     top.addView(iconAction(words("Меню", "Menu"), R.drawable.ic_menu) { journalMenu() })
     return top
 }

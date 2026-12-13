@@ -656,7 +656,7 @@ class MainActivity : ComponentActivity() {
         dock = controls
         applyBars(root)
         setContentView(root)
-        root.addView(journalHeader(upToToday.isEnabled, page == 0 && welcoming, ::backToSection))
+        root.addView(journalHeader(upToToday.isEnabled, page == 0 && welcoming, page == 1, ::backToSection))
         rule(root, 0, 0)
         body = column().apply { setPadding(dp(21), dp(10), dp(21), if (page == 1) 0 else dp(24)) }
         val scroller =

@@ -118,7 +118,7 @@ def changed_plans(device):
         if name=="changed-plan":
             device.shell("am","force-stop","app.tiho.health.smoke")
             device.launch()
-    device.tap("Timeline")
+    device.tap("Search journal")
     device.find("I no longer plan to book a routine visit")
     device.find("I no longer need to take the blood test")
     device.tap("Back")
