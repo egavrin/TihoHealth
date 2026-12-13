@@ -62,8 +62,15 @@ internal class TimelinePosition {
  */
 internal class RecordTile(private val a: MainActivity) : LinearLayout(a) {
     private val date = a.text("", 13f, Paper.pine, true)
-    private val name = a.heading("", 21f).apply { isAccessibilityHeading = false }
-    private val note = a.text("", 15f, Paper.ink)
+    private val name = a.heading("", 21f).apply {
+        isAccessibilityHeading = false
+        maxLines = 3
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
+    private val note = a.text("", 15f, Paper.ink).apply {
+        maxLines = 4
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
     private val origin = a.text("", 13f, Paper.muted)
     private val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
@@ -98,7 +105,16 @@ internal class RecordTile(private val a: MainActivity) : LinearLayout(a) {
         val type = a.labelFor(record)
         val file = kind=="labSource"
         val summary = if (file) record.optJSONObject("agent") else null
-        val title = summary?.optString("title")?.takeIf { it.isNotBlank() } ?: record.optString("title")
+        val storedTitle = record.optString("title")
+        // Older rows store just the first 70 UTF-16 units. Let the view fit the original
+        // to the available lines instead of displaying a broken word or half an emoji.
+        val title = when {
+            file -> summary?.optString("title")?.takeIf { it.isNotBlank() } ?: storedTitle
+            record.has("originalText") -> JournalContext.text(record).takeIf {
+                it.isNotBlank() && it.startsWith(storedTitle)
+            } ?: storedTitle
+            else -> storedTitle
+        }
         date.text = a.recordedDate(record) + "  ·  " + type
         val nutrition = MealNutrition.read(record)
         val amount =
@@ -121,7 +137,8 @@ internal class RecordTile(private val a: MainActivity) : LinearLayout(a) {
         note.text =
             listOfNotNull(
                     nutrition?.description(),
-                    words.takeIf { it != title && it.isNotEmpty() && !(record.has("originalText") && it.startsWith(title)) }?.take(160),
+                    words.takeIf { it != title && it.isNotEmpty() &&
+                        !(record.has("originalText") && (it.startsWith(title) || title.startsWith(it))) },
                 )
                 .joinToString("\n")
         note.visibility = if (note.text.isBlank()) GONE else VISIBLE
