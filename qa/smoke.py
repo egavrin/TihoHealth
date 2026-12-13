@@ -336,6 +336,7 @@ class Emulator:
                 agent_gate.recover(self)
                 agent_gate.choices(self)
                 agent_gate.routine(self)
+                agent_gate.timed_action(self)
                 self.illustrated_cover()
         finally:
             self.shell("wm", "size", override.group(1) if override else "reset")

@@ -301,7 +301,7 @@ internal class JournalResults(
         }
     }
 
-    fun next(parent: LinearLayout) = with(a) {
+    fun next(parent: LinearLayout, last: String?) = with(a) {
         val item = active.firstOrNull()
         if (item == null) {
             nextSteps.linkedBrief(records)?.let { step ->
@@ -319,24 +319,30 @@ internal class JournalResults(
         val group = column()
         val origin = if (item.has("priorityEvent")) words("По вашей цели · ", "From your goal · ") else words("Из записи · ", "From your note · ")
         group.addView(text(origin + recordedDate(item), 14f, Paper.muted))
-        group.addView(heading(title,23f))
+        val alreadyVisible = last == id && view.optString("mode")!="quiet" &&
+            !item.has("priorityEvent") && !item.has("eventView") && view.optString("title")==title
+        if (!alreadyVisible) group.addView(heading(title,23f))
         val day = view.optString("plannedDay")
         val time = view.optString("plannedTime")
         val dateText = listOf(day.takeIf(String::isNotBlank)?.let { dateLabel(it) },time.takeIf(String::isNotBlank))
             .filterNotNull().joinToString(" · ")
         if (dateText.isNotBlank()) group.addView(text(dateText,17f,Paper.pine))
         val date = runCatching { LocalDate.parse(view.getString("reviewOn")) }.getOrNull()
-        val label = view.optString("label").ifBlank { words("Посмотреть", "Review") }
+        val direct = action=="reminder" && day.isNotBlank() && time.isNotBlank()
+        val label = if (direct) words("Поставить напоминание","Set reminder")
+            else view.optString("label").ifBlank { words("Посмотреть", "Review") }
+        fun draft() = JSONObject().put("title",title).put("sourceId",id).put("agentOrigin",id)
+            .put("source",getString(R.string.note_provenance)).put("state","planned").apply {
+                if (day.isNotBlank()) put("date",day)
+                if (time.isNotBlank()) put("plannedTime",time)
+                if (action=="visit") put("reminderOff",true)
+            }
+        val step = NextStep.FollowUp(item)
         group.addView(button(label,true) {
             if (!activeNow(item)) return@button staleStep()
-            val plan = JSONObject().put("title",title).put("sourceId",id).put("agentOrigin",id)
-                .put("source",getString(R.string.note_provenance)).put("state","planned")
-            if (day.isNotBlank()) plan.put("date",day)
-            if (time.isNotBlank()) plan.put("plannedTime",time)
-            if (action=="visit") plan.put("reminderOff",true)
-            val step = NextStep.FollowUp(item)
+            val plan = draft()
             when (action) {
-                "reminder" -> editor("task",plan,step)
+                "reminder" -> if (direct) acceptReminder(plan,step) else editor("task",plan,step)
                 "visit" -> editor("visit",plan,step)
                 "repeat" -> {
                     val meal = byId[view.optString("target")] ?: return@button staleStep()
@@ -345,6 +351,9 @@ internal class JournalResults(
                 }
                 "search" -> webPreview(item)
             }
+        })
+        if (direct) group.addView(action(words("Изменить напоминание","Edit reminder"),R.drawable.ic_write) {
+            if (activeNow(item)) editor("task",draft(),step) else staleStep()
         })
         if (date != null && date.isAfter(LocalDate.now())) {
             group.addView(action(words("Вернуться ${dateLabel(date.toString())}", "Revisit on ${dateLabel(date.toString())}"), R.drawable.ic_clock) {

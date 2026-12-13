@@ -99,6 +99,10 @@ def reply(req):
     if msg == "Bring lunch tomorrow":
         return [text_message(decision(action="reminder",request="Pack lunch",label="Choose a time",
                                       plannedDay=(date.fromisoformat(turn["today"])+timedelta(days=1)).isoformat()))]
+    if msg == "Call the clinic at nine tomorrow":
+        return [text_message(decision(mode="answer",title="Call the clinic",action="reminder",
+                                      request="Call the clinic",label="Set reminder",plannedTime="09:00",
+                                      plannedDay=(date.fromisoformat(turn["today"])+timedelta(days=1)).isoformat()))]
     if msg == "Permission check":
         raise PermissionError()
     if msg == "Find my folder":

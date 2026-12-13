@@ -252,7 +252,7 @@ internal class JournalFeed(private val a: MainActivity) {
         }
         todayStatus()
         previousDraft(body)
-        results.next(body)
+        results.next(body,visible.lastOrNull()?.optString("id"))
     }
 
     private fun sourcesToday(body: LinearLayout, records: List<JSONObject>, today: LocalDate) = with(a) {

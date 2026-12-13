@@ -634,6 +634,8 @@ class MainActivity : ComponentActivity() {
             item.optString("state") == "done" -> getString(R.string.ui_done)
             item.optString("kind") == "task" && item.has("remindAt") ->
                 if (item.optLong("remindAt") < System.currentTimeMillis()) getString(R.string.ui_overdue)
+                else if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                    words("Уведомления выключены","Notifications off")
                 else getString(R.string.ui_planned)
             else -> stateLabel(item.optString("state"))
         }
@@ -842,12 +844,43 @@ class MainActivity : ComponentActivity() {
         if (step==null) { refresh(); return }
         val id=record.getString("id")
         val saved=record.optString("modifiedAt")
-        offerUndo(words("Сохранено","Saved")) {
+        val message = if (record.optString("kind")=="task" && record.has("remindAt"))
+            getString(R.string.ui_reminder_created) else words("Сохранено","Saved")
+        offerUndo(message) {
             val all=store.records()
             val row=all.find { it.optString("id")==id }
             if (row==null || row.optString("modifiedAt")!=saved || all.any { it.optString("sourceId")==id }) false
             else { store.remove(id); true }
         }
+    }
+
+    private fun requestReminderAccess(record: JSONObject) {
+        if (!Reminders.supported(record) || Reminders.time(record)?.isAfter(Instant.now()) != true ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED) return
+        askPermission(Manifest.permission.POST_NOTIFICATIONS, denied = {
+            refresh()
+            toast(words("План сохранён. Уведомления выключены.", "Plan saved. Notifications are off."))
+        }) {
+            refresh()
+            toast(getString(R.string.ui_reminders_enabled))
+        }
+    }
+
+    /** Called only from an explicit Set reminder button with a visible date, time and source. */
+    internal fun acceptReminder(plan: JSONObject, step: NextStep.FollowUp) {
+        if (!nextSteps.valid(step)) return staleStep()
+        val local = LocalDate.parse(plan.getString("date")).atTime(LocalTime.parse(plan.getString("plannedTime")))
+        val offset = ZoneId.systemDefault().rules.getValidOffsets(local).singleOrNull()
+        val at = offset?.let { local.toInstant(it) }
+        if (at == null || !at.isAfter(Instant.now())) {
+            toast(getString(if (at==null) R.string.ui_the_clocks_change_at_this_time else R.string.ui_this_time_has_passed_choose_another))
+            editor("task",plan,step)
+            return
+        }
+        plan.remove("plannedTime")
+        plan.put("kind","task").put("remindAt",at.toEpochMilli())
+        saveProposal(plan,step)
+        requestReminderAccess(plan)
     }
 
     internal fun editor(kind: String, existing: JSONObject? = null, step:NextStep?=null) {
@@ -1067,15 +1100,7 @@ class MainActivity : ComponentActivity() {
                     if (waiting && upcoming!=null) nextSteps.visitSelected()
                     saveProposal(r,step)
                     dialog.dismiss()
-                    if (
-                        Reminders.supported(r) &&
-                            Reminders.time(r)?.isAfter(Instant.now()) == true &&
-                            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                                android.content.pm.PackageManager.PERMISSION_GRANTED
-                    )
-                        askPermission(Manifest.permission.POST_NOTIFICATIONS) {
-                            toast(getString(R.string.ui_reminders_enabled))
-                        }
+                    requestReminderAccess(r)
                 }
                 if (portion != null) {
                     try {

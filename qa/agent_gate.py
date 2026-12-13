@@ -204,3 +204,31 @@ def routine(device):
     if "Plan this lunch" in visible(device):
         raise RuntimeError("Offered a second copy of the plan")
     expect_calls(device,15,"a meal, a changed priority, a bounded source call and a single saved plan")
+
+
+def timed_action(device):
+    # This isolated package owns no other alarms. Exercise the already-granted case.
+    device.shell("pm","grant","app.tiho.health.smoke","android.permission.POST_NOTIFICATIONS")
+    send(device,"Call the clinic at nine tomorrow")
+    device.find("Set reminder")
+    if visible(device).count("Call the clinic") != 1:
+        raise RuntimeError("One model reply should have exactly one action headline")
+    device.tap("Edit reminder")
+    device.find("Remind around 09:00")
+    device.tap("Cancel")
+    device.find("Set reminder")
+    device.tap("Set reminder")
+    device.screenshot("immediate-reminder","Reminder created")
+    device.tap("Undo")
+    device.find("Set reminder")
+    device.tap("Set reminder")
+    device.find("Reminder created")
+    device.shell("am","force-stop","app.tiho.health.smoke")
+    device.launch()
+    device.tap("Menu")
+    device.tap("Today")
+    device.find("09:00",contains=True)
+    if sum("09:00" in line for line in visible(device)) != 1:
+        raise RuntimeError("A single reminder must survive restart")
+    device.tap("Close")
+    expect_calls(device,16,"one titled preview, edit/cancel, approve, undo, approve and restart")
